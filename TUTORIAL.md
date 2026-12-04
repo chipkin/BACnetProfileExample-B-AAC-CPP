@@ -30,7 +30,9 @@ per-field note on each saying what to change it to. The device name there
 is only the default: each unit takes its own with `--deviceName` at start-up, as
 it takes its instance with `--deviceID`. That block is the
 authoritative checklist; it is in the source rather than here so it cannot be
-skipped by someone who only reads the code.
+skipped by someone who only reads the code. The full checklist for a new device is
+on bacnetstack.com:
+[New-device checklist](https://bacnetstack.com/documentation/getting-started/new-device-checklist/).
 
 ## Who serves what: the application or the stack?
 
@@ -46,7 +48,7 @@ most interesting one in this example:
 | `Property_List` | **stack** | generated |
 | `Status_Flags` | **stack** | generated (and reflects the alarm state) |
 | `Event_State` | **stack** | **computed** - because this example arms an intrinsic OutOfRange algorithm on Diamond (`SetIntrinsicOutOfRangeAlgorithm` + `SetAlarmsAndEventsForObjectEnabled`), the stack drives `Event_State` to `normal` / `high-limit` / `low-limit`. On an object with **no** alarming, nothing serves `Event_State` and it reads its datatype default `normal(0)` by coincidence - the opposite situation (see Bronze/Emerald/Hot Pink in [docs/PICS.md](docs/PICS.md)). |
-| `Notification_Class` | **you** | `GetPropertyUnsignedInteger` - points at Crimson (NC 1) |
+| `Notification_Class` | **stack** | set by `SetAlarmsAndEventsForObjectEnabled` - points at Crimson (NC 1) |
 | `Present_Value` | **you** (writable) | `GetPropertyReal` / `SetPropertyReal` |
 | `Object_Name` | **you** | `GetPropertyCharString` |
 | `Units` | **you** | `GetPropertyEnumerated` |
@@ -64,10 +66,9 @@ callbacks are **not uniformly strict**: `GetPropertyReal` / `GetPropertyEnumerat
 / `GetPropertyUnsignedInteger` match on object type **and instance**, but a Get
 callback returning `false` does **not** reliably produce an error. The stack errors
 only for a short list (`Present_Value`, `Number_Of_States`, `Relinquish_Default`,
-`Local_Date`, `Local_Time`, a Network Port's `APDU_Length`); for **everything
-else** it **silently substitutes a default** - `Object_Name` -> the literal
-`"undefined"`, `Units` -> `no-units(95)` - while `Property_List` still advertises
-the property.
+`Local_Date`, `Local_Time`); for **everything else** it **silently substitutes a
+default** - `Object_Name` -> `"Object <type>,<instance>"`, `Units` ->
+`no-units(95)` - while `Property_List` still advertises the property.
 
 **Doesn't the `errorCode` out-parameter fix this?** Only if you use it, and only
 where it is right to. Each `GetProperty*` callback ends with a `uint32_t*
@@ -76,10 +77,9 @@ errorCode` that the stack presets to `success` and reads only when you return
 every callback with `*errorCode = unknown-property` breaks the device: the
 stack's decline-and-fabricate path is what answers required properties an
 application is not expected to serve - the Device's `Max_APDU_Length_Accepted`
-and `APDU_Timeout` among them. (`Number_Of_APDU_Retries` used to be one too; this
-example now serves it as 3, because the stack's default of 0 means a confirmed
-alarm is never retransmitted - see README "Confirmed notifications are retried".) Name an error on the
-catch-all and those start failing instead of answering. Set `errorCode` only
+and `APDU_Timeout` among them. (This example does serve `Number_Of_APDU_Retries`,
+as 3, so that a confirmed alarm is retransmitted - see README "Confirmed
+notifications are retried".) Name an error on the catch-all and those start failing instead of answering. Set `errorCode` only
 where *this device* knows the read is wrong; `main.cpp` does it in exactly one
 place, `State_Text` with an out-of-range array index.
 
@@ -100,13 +100,13 @@ add an instance:
    default for a Value object, and `IsPropertyCommandable()` requires both
    enabled before it treats the object as commandable at all.
 6. Read back **every** required property of the new object and **diff it against
-   an existing one**. Anything reading `"undefined"`, `no-units`, or `0` where the
+   an existing one**. Anything reading `"Object <type>,<instance>"`, `no-units`, or `0` where the
    existing object returns something real is a step you missed. Because the
    failure is silent (see above), this diff is the only thing that catches it.
    **"It scanned OK" is exactly the failure mode, not evidence against it.**
 
-The block comment above the Get callbacks in `main.cpp` ("ADDING AN OBJECT? READ
-THIS FIRST") is the in-code version of this.
+The comment at the top of section 2 of `main.cpp` (the Get callbacks) points
+here.
 
 ## What each object type needs you to serve
 
@@ -126,7 +126,17 @@ It differs per type - this is the checklist, so you do not have to infer it:
 | Network Port | `Object_Name`, `Network_Type`, `Protocol_Level`, `Changes_Pending`, IP addressing | - |
 | Schedule | `Object_Name`, `Reliability` | Weekly/exception data via `AddSchedule*`/`SetSchedule*`, not a `GetProperty*` callback |
 | Calendar (stack-held) | `Object_Name` | `Date_List` / `Present_Value` held by the stack: `AddCalendarObject` + `AddCalendar*Entry` |
-| Device | `Local_Date`, `Local_Time` (`GetPropertyDate` / `GetPropertyTime`) | The Schedule and Calendar engines read them; with no callback both read `value-not-initialized` and the Schedule never runs |
+| Device | `Local_Date`, `Local_Time` (`GetPropertyDate` / `GetPropertyTime`) | The Schedule and Calendar engines read them; with no callback both read back as an error and the Schedule never runs |
+
+`Out_Of_Service` (Boolean) is required on the inputs, outputs, Analog Value,
+Network Port, Schedule and Calendar, and served on type alone.
+The Network Port is the object people most often get wrong: the stack cannot know
+the host's IP address, so the port reports only the addressing your callbacks
+serve (`IP_Address` and `IP_Subnet_Mask` as 4-octet Octet Strings,
+`BACnet_IP_UDP_Port`), and the stack builds the port's `MAC_Address` from
+`IP_Address` and `BACnet_IP_UDP_Port`. See
+[Network Port](https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/)
+on bacnetstack.com.
 
 ## Reviewing your device
 
@@ -139,7 +149,7 @@ rather than against "it looked fine in the explorer":
 2. Read **every** property listed for **every** object with a BACnet client, and
    compare the value against the PICS. `tests/run_wire_tests.py` reads them all
    and fails on any that does not return a value (README "Wire Tests") - keep it
-   passing, then check the values yourself. `"undefined"`, `no-units` and `0` are the
+   passing, then check the values yourself. `"Object <type>,<instance>"`, `no-units` and `0` are the
    three shapes a missed callback takes.
 3. Diff a new object of a type against the existing one of that type. Anything
    that differs and shouldn't is a callback that matched on instance.
@@ -162,8 +172,8 @@ rather than against "it looked fine in the explorer":
 ### Keeping the PICS honest
 
 `docs/PICS.md` is partly generated. `docs/objects.json` describes each object and
-who serves which property; the series tool regenerates the object tables from it
-plus the stack's own `docs/property-profile-reference.md` at the pinned commit:
+who serves which property; a tool in the example-series repository regenerates
+the object tables from it and the stack's own property data:
 
 ```bash
 python tools/gen-objects-properties.py BACnetProfileExample-B-AAC-CPP            # rewrite
@@ -192,6 +202,6 @@ not in `accepted`, comes out as a ⚠ row - that is a defect, not a feature.
 | App prints *"Failed to bind UDP port 47808"* | Another BACnet program is already using 47808. Stop it, or run with `--port <n>`. |
 | Client sends Who-Is but sees no I-Am | Firewall is blocking UDP 47808, or the client and device are on different subnets (Who-Is is a broadcast). Allow the port; test on the same subnet first. |
 | Replies show an unexpected device instance or vendor | Another BACnet device is already answering on this host/port. On Linux/macOS two processes can share the port and both reply; on Windows the example asks for `SO_EXCLUSIVEADDRUSE` (`common/SimpleUDP.cpp`) so this shows up as a bind failure instead. Stop the other device, or use `--port`. |
-| A `Description` branch in `GetPropertyCharString` never seems to run | The stack checks `IsPropertyEnabled` **before** it ever reaches the callbacks. For an optional property (like the Device's `Description`) that check falls back to "is it required?", which is false - so an optional property needs an explicit `BACnetStack_SetPropertyEnabled` call, not just a callback branch. This example shipped exactly that bug once; it was caught by tracing the stack source, not by running it. |
+| A `Description` branch in `GetPropertyCharString` never seems to run | The stack checks `IsPropertyEnabled` **before** it ever reaches the callbacks. For an optional property (like the Device's `Description`) that check falls back to "is it required?", which is false - so an optional property needs an explicit `BACnetStack_SetPropertyEnabled` call, not just a callback branch. |
 | A commanded write to an Analog Value silently has no effect | Unlike an Output object, a Value object's `Priority_Array` and `Relinquish_Default` are **optional** and `IsPropertyCommandable()` requires both enabled before the write path is live - see step 5 of [Adding an object](#adding-an-object---read-this-first). |
-| `ReinitializeDevice` SimpleACKs but the device never restarts, or the client times out waiting for the ACK | See [docs/deferred-restart-adoption.md](docs/deferred-restart-adoption.md) - the callback must accept-and-defer (`RequestRestart`), never restart in-line, or the ACK never reaches the wire before the process is gone. |
+| `ReinitializeDevice` SimpleACKs but the device never restarts, or the client times out waiting for the ACK | The callback must only schedule the restart (`RequestRestart`) and return; the main loop performs it once `RestartDue()` says so. Restart inside the callback and the SimpleACK never reaches the wire. See [ReinitializeDevice](https://bacnetstack.com/documentation/using-the-stack/reinitialize-device/) on bacnetstack.com. |

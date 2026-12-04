@@ -105,8 +105,15 @@ Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1
   machine; the `DeviceCommunicationControl` callback just validates the password
   (`g_dccPassword`, from `--dcc-password`; ReinitializeDevice shares it) and logs. The deprecated plain `disable` (1) is rejected by the stack at
   Protocol_Revision >= 20 - only `enable` (0) and `disable-initiation` (2) apply.
-- ReinitializeDevice (DM-RD-B): accept-and-defer, never restart in the callback -
-  see [docs/deferred-restart-adoption.md](docs/deferred-restart-adoption.md).
+- ReinitializeDevice (DM-RD-B): accept-and-defer, never restart in the callback
+  (`RequestRestart` in the callback, `RestartDue` in the main loop) - see README
+  "Communication control and restart". COLDSTART restores what `main.cpp` holds
+  (values, commanded priorities, the clock offset) and re-evaluates Diamond with
+  `BACnetStack_UpdateValue`; what the stack holds (Schedule entries, a written
+  Recipient_List) survives, and the README says so.
+- The README section "How it differs from B-ASC" records why this example has no
+  Min/Max_Pres_Value, actuator simulation or periodic I-Am. Keep it current if
+  you port one of them.
 - Match the surrounding code style: `const`-correct parameters, check every stack
   return value, keep `main.cpp` linear and well-commented.
 - **Never edit `common/` in this repo alone** - it is a vendored copy shared by

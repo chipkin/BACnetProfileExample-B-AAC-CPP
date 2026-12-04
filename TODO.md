@@ -1,12 +1,12 @@
 # TODO - B-AAC: what is not yet done or not yet proven
 
-This example performs the B-AAC Profile Function - alarms directed to a
+This example does what a B-AAC is for - alarms directed to a
 recipient, acknowledgments tracked, a local schedule driven by a synchronised
 clock - through the customer interface of the CAS BACnet Stack (`6.x` @
 `1e7dffe2b`, example v1.5.1), and the Wire Tests in [`tests/`](tests/README.md) prove it against a
 Python operator workstation. The items below are what it does not do, or what
 the stack does differently from what one might expect. Re-check them whenever
-the Stack Pin moves.
+the stack version changes.
 
 None of them is a `[KNOWN GAP]` in the Wire Tests: each is either own scope (not
 done) or behaviour the tests do not depend on.
@@ -25,13 +25,13 @@ notification itself, so they do not depend on either clock.
 
 ## 2. Writing an empty Recipient_List
 
-Filed: [#3959](https://github.com/chipkin/cas-bacnet-stack/issues/3959) (closed).
+Tracked by the stack team as stack #3959 (closed).
 
 **Status: reported fixed in the stack; not re-checked in this example.** An
 earlier stack answered a WriteProperty of Notification Class 1 `Recipient_List`
 with an empty list (an opening and closing tag [3] with nothing between) with
-Error `property` / `invalid-data-type`. The stack fix for #3959 (an empty list
-clears the recipients, cl. 12.21.8) is in this pin, but no Wire Test writes an
+Error `property` / `invalid-data-type`. The stack fix (an empty list clears the
+recipients, cl. 12.21.8) is in this stack version, but no Wire Test writes an
 empty list, so this example has not confirmed it. Writing a list that names a
 recipient works (`alarm_test.py` section 8).
 
