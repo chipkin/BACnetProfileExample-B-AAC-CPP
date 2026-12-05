@@ -11,19 +11,7 @@ the stack version changes.
 None of them is a `[KNOWN GAP]` in the Wire Tests: each is either own scope (not
 done) or behaviour the tests do not depend on.
 
-## 1. Event time stamps are on the host clock, not the device clock
-
-**Status: own scope, needs `common/`.** TimeSynchronization moves the device
-clock that `Local_Date` / `Local_Time` report (`g_clockOffsetSeconds`,
-`main.cpp`), so the Schedule and Calendar follow it. Event notification time
-stamps come from `CallbackGetSystemTime`, which `common/CASExampleHelper.cpp`
-registers and which returns the host clock. After a sync the two disagree. The
-fix is to register a `GetSystemTime` that adds the offset - a `common/` change
-(vendored, shared by the whole series), or an override registered after
-`RegisterCommonCallbacks()`. The Wire Tests take every time stamp from the
-notification itself, so they do not depend on either clock.
-
-## 2. Writing an empty Recipient_List
+## 1. Writing an empty Recipient_List
 
 Tracked by the stack team as stack #3959 (closed).
 
@@ -35,7 +23,7 @@ recipients, cl. 12.21.8) is in this stack version, but no Wire Test writes an
 empty list, so this example has not confirmed it. Writing a list that names a
 recipient works (`alarm_test.py` section 8).
 
-## 3. Alarms raised during DCC disable-initiation are not sent later
+## 2. Alarms raised during DCC disable-initiation are not sent later
 
 **Status: as the standard allows.** 135-2024 16.1.2 says the device "shall
 discontinue the initiation of messages" until a valid ENABLE. The stack drops the
@@ -44,14 +32,14 @@ kept (`Event_State`, `Acked_Transitions`, GetEventInformation). `dcc_test.py`
 checks the silence and that the next transition after ENABLE is sent, not a
 replay.
 
-## 4. Backup & Restore (DM-BR-B) on ReinitializeDevice
+## 3. Backup & Restore (DM-BR-B) on ReinitializeDevice
 
 **Status: out of scope for B-AAC.** B-AAC does not require DM-BR-B, so this
 example accepts only `COLDSTART`/`WARMSTART` ReinitializeDevice requests and does
 not register the backup/restore callbacks. (The stack logs a note that the
 backup callbacks are unregistered - that is expected here.)
 
-## 5. Fuller alarming coverage
+## 4. Fuller alarming coverage
 
 This example demonstrates **one** intrinsic event algorithm (OutOfRange on an
 Analog Value). The stack exposes ~19 `SetIntrinsic*Algorithm` functions

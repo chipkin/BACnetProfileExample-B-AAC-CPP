@@ -245,8 +245,9 @@ correction the last TimeSynchronization or UTCTimeSynchronization applied
 (`SetSystemTime`). The stack does not invent these two properties, and its
 Schedule and Calendar engines read them - an example that does not serve them has
 a Schedule that never evaluates. A real device would set its real-time clock
-instead of keeping an offset. Event time stamps and COV lifetimes use the shared
-helper's `GetSystemTime`, which stays on the host clock.
+instead of keeping an offset. common/ hands the stack the same clock (its
+`GetSystemTime` callback), so event time stamps and COV lifetimes follow a time
+sync too.
 
 More: [the device clock](https://bacnetstack.com/documentation/platforms/time/)
 on bacnetstack.com.
@@ -343,10 +344,6 @@ Every required property of every object, and who answers it, is in
 
 Full detail and "what it would take" is in **[TODO.md](TODO.md)**.
 
-- **Event time stamps are on the host clock, not the synchronised device
-  clock.** A TimeSynchronization moves `Local_Date` / `Local_Time` (and so the
-  Schedule and Calendar), but alarm time stamps come from the shared helper's
-  `GetSystemTime`, which stays on the host clock. A real device has one clock.
 - **An alarm raised while initiation is disabled is not sent later.** During
   DCC `disable-initiation` a transition still happens (`Event_State`,
   `Acked_Transitions`, GetEventInformation all show it) but its notification is

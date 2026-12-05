@@ -94,9 +94,9 @@ Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1
   `AddCalendarDateEntry`) and Saffron's exception references it
   (`AddScheduleExceptionEventWithCalendarReference`).
 - Time sync (DM-TS-B / DM-UTC-B): `SetSystemTime` sets the device clock
-  (`g_clockOffsetSeconds`) that `Local_Date` / `Local_Time` report. The shared
-  helper's `GetSystemTime` stays on the host clock (monotonic, for COV
-  lifetimes and time stamps).
+  (common/'s `SetClockOffsetSeconds`) that `Local_Date` / `Local_Time` report
+  and that common/ hands the stack as `GetSystemTime`, so event time stamps
+  and COV lifetimes follow a sync too.
 - Outputs are **commandable**: store the 16-slot `Priority_Array` +
   `Relinquish_Default` in the app (the `Commandable` struct); let the stack
   resolve `Present_Value`. Writes land via the `SetProperty*` callbacks (value)

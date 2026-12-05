@@ -91,5 +91,5 @@ between.
 The alarm and device-management encoders (`wiretest.alarm`: AcknowledgeAlarm,
 GetEventInformation and its ACK parser, DeviceCommunicationControl, TimeSynchronization,
 BACnetDestination, BACnetTimeStamp, `EventNotification`) and the client
-(`wiretest.Workstation`) come from the series harness, `wiretest/` 0.6.0. They started
+(`wiretest.Workstation`) come from the series harness, `wiretest/` 0.7.0. They started
 here and were folded into it. `aac_setup.py` holds this example's numbers.

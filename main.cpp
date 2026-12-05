@@ -1037,17 +1037,16 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
 
 // The device's clock (DM-TS-B / DM-UTC-B). Local_Date and Local_Time (Device
 // properties 56 and 57) are this device's local clock: the host's wall clock plus
-// g_clockOffsetSeconds, the correction the last TimeSynchronization or
+// common/'s clock offset, the correction the last TimeSynchronization or
 // UTCTimeSynchronization applied (SetSystemTime below). The application must serve
 // both - the stack does not invent them - and the stack's Schedule and Calendar
-// engines evaluate against these two properties, not against CallbackGetSystemTime.
-// So a time sync moves Saffron and Cream, while the shared helper's GetSystemTime
-// (event time stamps, COV lifetimes) stays on the host clock and stays monotonic.
+// engines evaluate against these two properties, so a time sync moves Saffron and
+// Cream. common/ hands the stack the same clock (its GetSystemTime callback), so
+// event time stamps and COV lifetimes follow the sync too.
 // A real device would set its RTC instead of keeping an offset.
-static time_t g_clockOffsetSeconds = 0;
 
 static bool GetDeviceLocalTm(struct tm* deviceLocalTm) {
-    const time_t deviceNow = time(NULL) + g_clockOffsetSeconds;
+    const time_t deviceNow = CASExampleHelper::GetDeviceTime();
 #if defined(_WIN32)
     return localtime_s(deviceLocalTm, &deviceNow) == 0;
 #else
@@ -1105,7 +1104,7 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
 // SetSystemTime (DM-TS-B and DM-UTC-B). The stack executes both
 // TimeSynchronization and UTCTimeSynchronization and, after converting UTC to
 // local time for the UTC variant, calls this one callback so the application can
-// set its clock. This example sets its device clock (g_clockOffsetSeconds above):
+// set its clock. This example sets its device clock (common/'s SetClockOffsetSeconds):
 // Local_Date / Local_Time, and with them Schedule 1 and Calendar 1, follow the
 // synchronised time from the next read or tick.
 bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint8_t month,
@@ -1139,9 +1138,9 @@ bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint
                1900u + year, month, day, hour, minute, second);
         return false;
     }
-    g_clockOffsetSeconds = requestedTime - time(NULL);
+    CASExampleHelper::SetClockOffsetSeconds((int64_t)(requestedTime - time(NULL)));
     printf("SetSystemTime: %04u-%02u-%02u %02u:%02u:%02u (device clock is now %lld s from the host clock)\n",
-           1900u + year, month, day, hour, minute, second, (long long)g_clockOffsetSeconds);
+           1900u + year, month, day, hour, minute, second, (long long)CASExampleHelper::GetClockOffsetSeconds());
     return true;
 }
 
@@ -1300,25 +1299,53 @@ int main(int argc, char** argv) {
     // Enable the services a B-AAC must execute. We set each one explicitly so the
     // profile requirements are obvious. (We deliberately do NOT enable SubscribeCOV
     // or the scheduling services - those are not required by B-AAC.)
-    const struct { uint32_t service; const char* name; } services[] = {
-        { SERVICE_READ_PROPERTY,                 "ReadProperty (DS-RP-B)" },
-        { SERVICE_READ_PROPERTY_MULTIPLE,        "ReadPropertyMultiple (DS-RPM-B)" },
-        { SERVICE_WRITE_PROPERTY,                "WriteProperty (DS-WP-B)" },
-        { SERVICE_WRITE_PROPERTY_MULTIPLE,       "WritePropertyMultiple (DS-WPM-B)" },
-        { SERVICE_DEVICE_COMMUNICATION_CONTROL,  "DeviceCommunicationControl (DM-DCC-B)" },
-        { SERVICE_REINITIALIZE_DEVICE,           "ReinitializeDevice (DM-RD-B)" },
-        { SERVICE_TIME_SYNCHRONIZATION,          "TimeSynchronization (DM-TS-B)" },
-        { SERVICE_UTC_TIME_SYNCHRONIZATION,      "UTCTimeSynchronization (DM-UTC-B)" },
-        { SERVICE_ACKNOWLEDGE_ALARM,             "AcknowledgeAlarm (AE-ACK-B)" },
-        { SERVICE_GET_EVENT_INFORMATION,         "GetEventInformation (AE-INFO-B)" },
-        { SERVICE_CONFIRMED_EVENT_NOTIFICATION,  "ConfirmedEventNotification (AE-N-I-B)" },
-        { SERVICE_UNCONFIRMED_EVENT_NOTIFICATION,"UnconfirmedEventNotification (AE-N-I-B)" },
-    };
-    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
-        if (!BACnetStack_SetServiceEnabled(g_deviceInstance, services[i].service, true)) {
-            printf("Error: Failed to enable the %s service.\n", services[i].name);
-            return 1;
-        }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY, true)) {
+        printf("Error: Failed to enable the ReadProperty (DS-RP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the ReadPropertyMultiple (DS-RPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY, true)) {
+        printf("Error: Failed to enable the WriteProperty (DS-WP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the WritePropertyMultiple (DS-WPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_DEVICE_COMMUNICATION_CONTROL, true)) {
+        printf("Error: Failed to enable the DeviceCommunicationControl (DM-DCC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_REINITIALIZE_DEVICE, true)) {
+        printf("Error: Failed to enable the ReinitializeDevice (DM-RD-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the TimeSynchronization (DM-TS-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UTC_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the UTCTimeSynchronization (DM-UTC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_ACKNOWLEDGE_ALARM, true)) {
+        printf("Error: Failed to enable the AcknowledgeAlarm (AE-ACK-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_GET_EVENT_INFORMATION, true)) {
+        printf("Error: Failed to enable the GetEventInformation (AE-INFO-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_CONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the ConfirmedEventNotification (AE-N-I-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UNCONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the UnconfirmedEventNotification (AE-N-I-B) service.\n");
+        return 1;
     }
 
     // Discovery: Who-Is/I-Am (DM-DDB-B) and Who-Has/I-Have (DM-DOB-B).
@@ -1692,7 +1719,7 @@ int main(int argc, char** argv) {
                                              ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE)) {
                     printf("Warning: could not re-evaluate Analog Value 1 (Diamond).\n");
                 }
-                g_clockOffsetSeconds = 0; // back on the host clock, as at start-up
+                CASExampleHelper::SetClockOffsetSeconds(0); // back on the host clock, as at start-up
                 const Commandable analogOutputAtPowerOn = { { false }, { 0 }, 20.0 };
                 const Commandable binaryOutputAtPowerOn = { { false }, { 0 }, 0.0 };
                 const Commandable multiStateOutputAtPowerOn = { { false }, { 0 }, 1.0 };
