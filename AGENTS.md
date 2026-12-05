@@ -62,8 +62,8 @@ commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBAAC [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"]   # Linux/macOS
-.\build\Release\BACnetExampleBAAC.exe [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"]   # Windows
+./build/BACnetExampleBAAC [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"] [--dcc-password <string>] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBAAC.exe [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"] [--dcc-password <string>] [--xml]   # Windows
 ```
 
 Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1,
@@ -103,7 +103,8 @@ Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1
   and `SetPropertyNull` (relinquish).
 - DeviceCommunicationControl (DM-DCC-B): the stack runs the enable/disable state
   machine; the `DeviceCommunicationControl` callback just validates the password
-  (`g_dccPassword`, from `--dcc-password`; ReinitializeDevice shares it) and logs. The deprecated plain `disable` (1) is rejected by the stack at
+  (`CASExampleHelper::PasswordMatches` against `g_dccPassword`, from
+  `--dcc-password`; ReinitializeDevice shares it) and logs. The deprecated plain `disable` (1) is rejected by the stack at
   Protocol_Revision >= 20 - only `enable` (0) and `disable-initiation` (2) apply.
 - ReinitializeDevice (DM-RD-B): accept-and-defer, never restart in the callback
   (`RequestRestart` in the callback, `RestartDue` in the main loop) - see README

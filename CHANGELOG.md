@@ -33,11 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/deferred-restart-adoption.md` is removed. The README section
   "Communication control and restart" and the bacnetstack.com ReinitializeDevice
   page cover what it explained.
+- **The password check is the shared helper's.** DeviceCommunicationControl and
+  ReinitializeDevice call `CASExampleHelper::PasswordMatches()` (common/ 3.7.0),
+  the check every example in the series uses; the local `PasswordAccepted()` is
+  gone. AGENTS.md's Run line lists `--dcc-password` and `--xml`.
+- `tests/discovery_test.py` describes the three Network Port reads it checks
+  instead of citing tracker issue numbers.
 
 ### Fixed
 
-- **One password check.** DeviceCommunicationControl now uses
-  `PasswordAccepted()`, as ReinitializeDevice does, and one comment explains it.
+- **One password check.** DeviceCommunicationControl and ReinitializeDevice
+  share one password check, and one comment explains it.
 - **The DeviceCommunicationControl / ReinitializeDevice `errorCode` comment**
   describes this stack: an unset code on a refused DeviceCommunicationControl
   goes out as SECURITY / password-failure, and on a refused ReinitializeDevice

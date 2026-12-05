@@ -254,7 +254,7 @@ on bacnetstack.com.
 ### Communication control and restart (DM-DCC-B / DM-RD-B)
 
 DeviceCommunicationControl and ReinitializeDevice share one password check
-(`PasswordAccepted()` in `main.cpp`), set with `--dcc-password`. The stack runs
+(`CASExampleHelper::PasswordMatches()`), set with `--dcc-password`. The stack runs
 the enable/disable state machine; `disable-initiation` stops the alarms while
 the device keeps answering.
 
