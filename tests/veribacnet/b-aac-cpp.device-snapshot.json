@@ -24,7 +24,7 @@
     "vendorId": 389
   },
   "identity": {
-    "applicationSoftwareVersion": "1.5.1",
+    "applicationSoftwareVersion": "1.6.0",
     "firmwareRevision": "6.3.0.0",
     "modelName": "CAS BACnet Stack Example - B-AAC",
     "objectName": "Chipkin Example B-AAC",
@@ -898,7 +898,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "1.5.1"
+            "value": "1.6.0"
           }
         },
         "databaseRevision": {

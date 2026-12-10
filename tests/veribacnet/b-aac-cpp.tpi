@@ -196,7 +196,7 @@ object-name: "Chipkin Example B-AAC"
 object-type: DEVICE
 apdu-segment-timeout: 5000
 apdu-timeout: 10000
-application-software-version: "1.5.1"
+application-software-version: "1.6.0"
 daylight-savings-status: ?
 description: "Chipkin CAS BACnet Stack example - B-AAC (Advanced Application Controller) profile. Demonstrates DS-RP/RPM/WP/WPM-B, intrinsic alarming (AE-N-I-B / AE-ACK-B / AE-INFO-B), DM-DCC-B, DM-RD-B, and time synchronisation."
 device-address-binding: ?
