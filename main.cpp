@@ -5,11 +5,12 @@
 // BACnet Profile Example - B-AAC (BACnet Advanced Application Controller) - C++
 //
 // This example implements as much of the BACnet "B-AAC" (Advanced Application
-// Controller) device profile as the CAS BACnet Stack supports today. It is the
-// B-ASC (Application Specific Controller) example plus the capabilities that make
-// a controller "advanced": ReadPropertyMultiple / WritePropertyMultiple, intrinsic
-// ALARMING (it generates EventNotifications when a value goes out of range),
-// time synchronisation, and ReinitializeDevice.
+// Controller) device profile as the CAS BACnet Stack supports today. It starts
+// from the B-ASC (Application Specific Controller) example's objects and adds the
+// capabilities that make a controller "advanced": ReadPropertyMultiple /
+// WritePropertyMultiple, intrinsic ALARMING (it generates EventNotifications when
+// a value goes out of range), scheduling, time synchronisation, and
+// ReinitializeDevice. README.md "How it differs from B-ASC" lists what it leaves out.
 //
 // A B-AAC (ANSI/ASHRAE 135, Annex L.4.2) must support:
 //
@@ -104,10 +105,10 @@
 using namespace CASBACnetStackExampleConstants;
 
 // -----------------------------------------------------------------------------
-// 1. Example + device configuration
+// 1. Configuration: the device's identity, its objects and their values
 // -----------------------------------------------------------------------------
 static const char* APP_NAME = "BACnet B-AAC (Advanced Application Controller) Example - C++";
-static const char* APP_VERSION = "1.5.1";
+static const char* APP_VERSION = "1.6.0\";
 
 // The device instance. BACnet requires this to be configurable, so it defaults
 // to 389004 and can be overridden on the command line with --deviceID.
@@ -122,6 +123,8 @@ static uint32_t g_deviceInstance = 389004;
 //
 // This block is the ship checklist. Every constant below has a note saying what
 // to change it to; nothing here is safe to leave at its example value.
+// The full checklist for a new device:
+//   https://bacnetstack.com/documentation/getting-started/new-device-checklist/
 // -----------------------------------------------------------------------------
 
 // Your BACnet Vendor Identifier. 389 = Chipkin Automation Systems; change this
@@ -130,17 +133,14 @@ static uint32_t g_deviceInstance = 389004;
 // Update VENDOR_NAME below to match.
 static const uint32_t VENDOR_IDENTIFIER = 389;
 
-// The Device object's Object_Name - the DEFAULT one.
-//
-// THIS IS THE ONE THAT WILL BITE YOU. Object_Name must be unique across the
-// whole BACnet internetwork (cl. 12.1.1.4), so it must be per-unit configurable,
-// exactly like the instance. This example takes it at start-up with
-// --deviceName <text> (common/ ParseDeviceNameArg, read into g_deviceName in
-// main()); DEVICE_NAME is only what a unit announces when nobody configured it.
-// Ship two units without --deviceName and BOTH announce the same Object_Name -
-// a spec violation, and a hard BTL failure. In your product, configure the name
-// per unit (a serial number, DIP switches, a config file, or this argument) and
-// change the default below to something that says "not configured yet".
+// The Device object's Object_Name - the DEFAULT one. Object_Name must be unique
+// across the whole BACnet internetwork (cl. 12.1.1.4), so, like the instance, it
+// must be configurable per unit. This example takes it at start-up with
+// --deviceName <text>; DEVICE_NAME is only what a unit announces when nobody
+// configured it, and two such units would share a name, which the standard
+// forbids. In your product, configure the name per unit (a serial number, DIP
+// switches, a config file, or this argument) and change the default below to
+// something that says "not configured yet".
 static const char* DEVICE_NAME = "Chipkin Example B-AAC";
 static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 
@@ -151,10 +151,9 @@ static const char* DEVICE_DESCRIPTION =
     "profile. Demonstrates DS-RP/RPM/WP/WPM-B, intrinsic alarming (AE-N-I-B / "
     "AE-ACK-B / AE-INFO-B), DM-DCC-B, DM-RD-B, and time synchronisation.";
 
-// Device identity strings (read by clients, and used to populate I-Am).
-//   VENDOR_NAME - your company name; it must match VENDOR_IDENTIFIER above.
-//   MODEL_NAME  - your model designation. This is what a building operator reads
-//                 to identify your device in a discovery tool.
+// VENDOR_NAME must match VENDOR_IDENTIFIER; MODEL_NAME is what an operator reads
+// to identify your device. Application_Software_Version serves APP_VERSION, and
+// Firmware_Revision serves the stack's version (g_firmwareRevision, set in main()).
 static const char* VENDOR_NAME = "Chipkin Automation Systems";
 static const char* MODEL_NAME = "CAS BACnet Stack Example - B-AAC";
 
@@ -167,21 +166,6 @@ static const char* MODEL_NAME = "CAS BACnet Stack Example - B-AAC";
 static const char* DEFAULT_DCC_PASSWORD = "";  // "" = no password required
 static const char* g_dccPassword = DEFAULT_DCC_PASSWORD;
 
-// Application_Software_Version (12) is just APP_VERSION - one source of
-// truth, so it can never drift from what --version/the startup banner
-// prints (it did drift: this used to be a separate hardcoded "1.0.0"
-// constant nobody updated across several patch releases - found via a real
-// device read, not code review, by someone actually testing the built
-// device's Device object properties).
-//
-// Firmware_Revision (44) is meant to name the underlying platform/stack,
-// not this example's own version - built at runtime from the CAS BACnet
-// Stack's own BACnetStack_GetAPIMajorVersion()/etc. (the same 4 calls
-// common/CASExampleHelper.cpp's PrintVersion() already uses for the
-// startup banner's "CAS BACnet Stack version: X.Y.Z.W" line), so it can
-// never go stale either - see g_firmwareRevision below, populated once
-// right after LoadBACnetFunctions() succeeds (those functions are what
-// the version getters themselves are, so they must be loaded first).
 static std::string g_firmwareRevision;
 
 // The sensor objects (all instance 1) and their colour names.
@@ -193,7 +177,6 @@ static const uint32_t MULTI_STATE_INPUT_NUMBER_OF_STATES = 3;
 // The Network Port object - every BACnet device must have one. It represents
 // the BACnet/IP port this device communicates on.
 static const uint32_t NETWORK_PORT_INSTANCE = 1;       // "Vermilion"
-static const uint32_t MAX_APDU_LENGTH = 1476;          // BACnet/IP APDU length
 
 // BACnet/IP addressing the Network Port reports. The IP address and subnet mask
 // are filled in at start-up from the host's primary interface; the gateway is
@@ -210,7 +193,7 @@ static uint16_t g_bacnetIpUdpPort = 47808;
 static float g_analogInput1Value = 21.5f;
 
 // The commandable OUTPUT objects (all instance 1) and their colour names. These
-// are what make this a B-SA actuator: clients drive them with WriteProperty.
+// are what make the device an actuator: clients drive them with WriteProperty.
 static const uint32_t ANALOG_OUTPUT_INSTANCE = 1;        // "Chartreuse"
 static const uint32_t BINARY_OUTPUT_INSTANCE = 1;        // "Fuchsia"
 static const uint32_t MULTI_STATE_OUTPUT_INSTANCE = 1;   // "Indigo"
@@ -259,12 +242,12 @@ static const uint8_t NC_PRIORITY_TO_NORMAL = 200;
 // redirect it at run time - see BACnetStack_SetPropertyWritable(..., PROPERTY_IDENTIFIER_RECIPIENT_LIST, true)).
 //
 // A recipient can be named two ways: by DEVICE instance (the stack resolves the address itself, via its
-// Device-Address-Binding cache and a Who-Is heartbeat) or by ADDRESS. This example seeds the ADDRESS
+// Device-Address-Binding cache and a Who-Is) or by ADDRESS. This example seeds the ADDRESS
 // form, defaulting to the LOCAL SUBNET BROADCAST with UNCONFIRMED notifications, so any BACnet client on
 // the subnet sees Diamond's alarms without us knowing its address ahead of time. For a single known
 // client, set RECIPIENT_USE_BROADCAST = false and fill in RECIPIENT_IP[]. A client that WriteProperty's
-// Recipient_List with a device-instance recipient instead works too: the stack's Acquire()/Resolve() DAB
-// path (cas-bacnet-stack issue #1328) chases it with Who-Is and starts delivering once it resolves.
+// Recipient_List with a device-instance recipient instead works too: the stack's Device-Address-Binding
+// cache chases it with Who-Is and starts delivering once it resolves.
 static const uint32_t RECIPIENT_PROCESS_IDENTIFIER = 1;
 static const bool RECIPIENT_USE_BROADCAST = true;
 static uint8_t RECIPIENT_IP[4] = { 0, 0, 0, 0 };  // used when not broadcasting
@@ -281,8 +264,7 @@ static const float SCHEDULE_DEMO_VALUE = 75.0f;            // the value a schedu
 static const float SCHEDULE_EXCEPTION_VALUE = 5.0f;        // the value the one-off exception applies
 
 // BACnet object type / property identifier numbers not already in
-// CASBACnetStackExampleConstants.h (verified against BACnetObjectType.h /
-// BACnetPropertyIdentifier.h at the pin).
+// CASBACnetStackExampleConstants.h (ANSI/ASHRAE 135-2024 clause 21).
 static const uint16_t OBJECT_TYPE_SCHEDULE = 17;
 static const uint16_t OBJECT_TYPE_CALENDAR = 6;
 static const uint32_t PROPERTY_IDENTIFIER_RELIABILITY = 103;
@@ -351,70 +333,41 @@ static bool ReadPrioritySlot(const Commandable* c, uint32_t propertyIdentifier,
     return true;
 }
 
+// Build the 6-octet BACnet/IP connection string for the LOCAL SUBNET BROADCAST:
+// the directed broadcast address (IP | ~mask) followed by the UDP port in network
+// byte order. (When the mask is 0.0.0.0 - the helper's fallback - this collapses to
+// the limited broadcast 255.255.255.255.)
+static void LocalBroadcastConnString(uint8_t out[6]) {
+    out[0] = (uint8_t)(g_ipAddress[0] | ~g_ipSubnetMask[0]);
+    out[1] = (uint8_t)(g_ipAddress[1] | ~g_ipSubnetMask[1]);
+    out[2] = (uint8_t)(g_ipAddress[2] | ~g_ipSubnetMask[2]);
+    out[3] = (uint8_t)(g_ipAddress[3] | ~g_ipSubnetMask[3]);
+    out[4] = (uint8_t)(g_bacnetIpUdpPort >> 8);
+    out[5] = (uint8_t)(g_bacnetIpUdpPort & 0xFF);
+}
+
 // -----------------------------------------------------------------------------
-// 2. Property "get" callbacks
+// 2. Property Get callbacks: answer a client's ReadProperty
+//    https://bacnetstack.com/documentation/using-the-stack/serving-property-values/
 //
-// The stack calls these when a client reads a property. For each data type the
-// stack uses a separate callback. We return true (and fill *value) when we
-// recognise the (object, property) pair, and false otherwise.
+// The stack calls these when a client reads a property, one callback per data
+// type. Return true (and fill *value) for an (object, property) pair you serve,
+// and false for anything else.
 //
-// THE errorCode OUT-PARAMETER. Every Get callback ends with uint32_t* errorCode.
-// The stack PRESETS it to success (84) before the call, and reads it only if you
-// return false. That gives a declining callback two distinct meanings:
+// A false return is not always an error on the wire. The stack answers an error
+// only for the few properties it will not invent (Present_Value,
+// Number_Of_States, Relinquish_Default, Local_Date, Local_Time). For any other
+// property it substitutes a default: Object_Name "Object <type>,<instance>",
+// Units no-units, otherwise a zero value. Required Device properties such as
+// Max_APDU_Length_Accepted are answered that way, so do not end a callback with
+// an error. The last argument, errorCode, is read only when you return false:
+// set it only where this device knows the read is wrong (here, only State_Text
+// with an index past the end).
 //
-//   1. return false and LEAVE errorCode ALONE  -> "I have no opinion on this
-//      property." The stack falls back to its own handling (see below).
-//   2. return false and SET *errorCode         -> "This read fails, with THIS
-//      BACnet error." The client gets exactly that Error-PDU.
-//
-// Option 2 is new (CAS BACnet Stack issue #974); before it, a Get callback had
-// no way to name an error at all. Do not reach for it reflexively - option 1 is
-// still the right answer most of the time, for the reason in the next paragraph.
-//
-// WHAT false-WITHOUT-AN-ERROR-CODE ACTUALLY DOES - the most important paragraph
-// in this file, and the opposite of what most people assume. It does NOT
-// reliably produce a BACnet error. The stack errors only for the handful of
-// properties it refuses to invent: Present_Value, Number_Of_States,
-// Relinquish_Default, Local_Date, Local_Time, and a Network Port's APDU_Length
-// (declining one of those now reads back as Error: read-access-denied, where
-// older stack versions said value-not-initialized).
-// For EVERYTHING ELSE, a false return means the stack SILENTLY SUBSTITUTES a
-// default:
-//     Object_Name -> the literal string "undefined"
-//     Units       -> no-units (95)
-//     otherwise   -> a datatype zero-value
-//
-// AND THAT FALLBACK IS LOAD-BEARING, WHICH IS WHY IT IS NOT "FIXED" HERE. It is
-// tempting to end every callback with *errorCode = unknown-property so nothing is
-// ever silently invented. That breaks the device. The stack relies on the
-// decline-and-fabricate path to answer required properties the application is
-// not expected to serve - the Device's Max_APDU_Length_Accepted, APDU_Timeout
-// and Number_Of_APDU_Retries among them. Name an error on the catch-all return
-// and those required properties start failing instead of answering.
-// So: set *errorCode ONLY where THIS device knows the read is wrong. There is
-// exactly one such case below (State_Text with an out-of-range array index); the
-// catch-all `return false` at the end of each callback deliberately leaves
-// errorCode alone.
-//
-// ADDING AN OBJECT? READ THIS FIRST.
-// The consequence is the opposite of reassuring. These callbacks are not
-// uniformly strict:
-//   - GetPropertyReal / GetPropertyEnumerated / GetPropertyUnsignedInteger match
-//     on object type AND INSTANCE (directly, or via GetCommandable(), which
-//     looks up the exact type+instance pair). A new instance falls through every
-//     one of those checks.
-//   - GetPropertyBool serves Out_Of_Service on object TYPE ONLY, so a new
-//     instance of an existing type gets Out_Of_Service for free.
-// So a half-added object does NOT fail loudly. Its Present_Value errors (that
-// one is in the list above) - but its Object_Name reads back as "undefined" and
-// its Units as no-units, with no error at all. Add two objects that way and BOTH
-// report Object_Name "undefined": duplicate object names within one device, which
-// is a spec violation and a hard BTL failure, and which every scan tool will show
-// you as a healthy object. The device looks fine and is non-conformant.
-//
-// So: when you add an instance, walk EVERY callback below, then read back every
-// required property of the new object and DIFF IT against the existing one. Do
-// not trust "it scanned OK" - that is exactly the failure mode.
+// Adding an object? Most callbacks match on type AND instance (directly, or via
+// GetCommandable()), so a new instance falls through them silently. TUTORIAL.md
+// "Adding an object - read this first" lists every edit, and why the result must
+// be read back and compared.
 // -----------------------------------------------------------------------------
 
 // REAL (floating point) - the Analog Input's Present_Value.
@@ -422,7 +375,7 @@ bool GetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      float* value, const bool useArrayIndex,
                      const uint32_t propertyArrayIndex, uint32_t* errorCode) {
-    (void)errorCode; // see "THE errorCode OUT-PARAMETER" below: every catch-all here declines without naming an error
+    (void)errorCode; // declines without naming an error (see the section 2 header)
     if (deviceInstance != g_deviceInstance) {
         return false;
     }
@@ -536,11 +489,9 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
     }
     // Units is REQUIRED on an Analog Input AND on an Analog Output. Serve BOTH.
     // If you only serve the input's, the output does not error - it silently
-    // reports no-units(95), because Units is not in the stack's
-    // valueShouldBeInitialized list and so falls through to a substituted default
-    // (see the note at the top of this section). A setpoint that reads back "no
-    // units" next to a degC sensor is the kind of thing nobody notices until
-    // commissioning.
+    // reports no-units(95), the default the stack substitutes (see the section 2
+    // header). A setpoint that reads back "no units" next to a degC sensor is the
+    // kind of thing nobody notices until commissioning.
     if (propertyIdentifier == PROPERTY_IDENTIFIER_UNITS &&
         ((objectType == OBJECT_TYPE_ANALOG_INPUT && objectInstance == ANALOG_INPUT_INSTANCE) ||
          (objectType == OBJECT_TYPE_ANALOG_OUTPUT && objectInstance == ANALOG_OUTPUT_INSTANCE))) {
@@ -556,8 +507,11 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
     return false;
 }
 
-// UNSIGNED INTEGER - the Multi-State Input's Present_Value, and the Device's
-// Vendor_Identifier (the stack also uses Vendor_Identifier to build I-Am).
+// UNSIGNED INTEGER - the Multi-State Input's Present_Value, the Device's
+// Vendor_Identifier (the stack also uses Vendor_Identifier to build I-Am) and
+// Number_Of_APDU_Retries, and the Network Port's Reference_Port and
+// BACnet_IP_UDP_Port. (The stack answers a BACnet/IP port's APDU_Length itself,
+// so it is not served here.)
 bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t objectType,
                                 const uint32_t objectInstance, const uint32_t propertyIdentifier,
                                 uint32_t* value, const bool useArrayIndex,
@@ -595,10 +549,6 @@ bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
         return true;
     }
     if (objectType == OBJECT_TYPE_NETWORK_PORT && objectInstance == NETWORK_PORT_INSTANCE) {
-        if (propertyIdentifier == PROPERTY_IDENTIFIER_APDU_LENGTH) {
-            *value = MAX_APDU_LENGTH;
-            return true;
-        }
         if (propertyIdentifier == PROPERTY_IDENTIFIER_REFERENCE_PORT) {
             *value = NETWORK_PORT_REFERENCE_PORT_NONE;
             return true;
@@ -716,7 +666,9 @@ static bool ReturnCharacterString(const char* text, char* value,
                                   const uint32_t maxElementCount,
                                   uint8_t* encodingType) {
     uint32_t length = (uint32_t)strlen(text);
-    if (length > maxElementCount) {
+    // The stack holds at most maxElementCount - 1 octets: a string that fills the
+    // whole buffer is refused, so cut it one octet shorter.
+    if (maxElementCount > 0 && length >= maxElementCount) {
         // Truncate SILENTLY to fit the stack's buffer. maxElementCount is
         // MAX_CHARACTER_STRING_SIZE (256 in this build), and our longest string
         // (DEVICE_DESCRIPTION) fits with room to spare - so this never trips
@@ -725,7 +677,7 @@ static bool ReturnCharacterString(const char* text, char* value,
         // with nothing on the wire or console to tell you. If you lengthen any
         // served string, check it against MAX_CHARACTER_STRING_SIZE for your
         // target, or make this truncation loud.
-        length = maxElementCount;
+        length = maxElementCount - 1;
     }
     memcpy(value, text, length);
     *valueElementCount = length;
@@ -755,10 +707,10 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
             return ReturnCharacterString(stateText[propertyArrayIndex - 1], value,
                                          valueElementCount, maxElementCount, encodingType);
         }
-        // The one place in this file where naming an error is clearly right: the
-        // client asked for State_Text[n] and this object has no element n. That
-        // is not "no opinion" - it is a wrong read, and the spec has a code for
-        // it. Without this the client would silently receive an empty string.
+        // The one place in this file where naming an error is right: the client
+        // asked for State_Text[n] and this object has no element n. (The stack
+        // checks n against the length served for index 0 first; this line still
+        // answers correctly if that length and this table ever disagree.)
         *errorCode = ERROR_CODE_INVALID_ARRAY_INDEX;
         return false;
     }
@@ -826,7 +778,7 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
 }
 
 // -----------------------------------------------------------------------------
-// 2b. Property "set" callbacks - the heart of B-SA (DS-WP-B)
+// 3. Property Set callbacks: accept a client's WriteProperty (DS-WP-B)
 //
 // The stack calls these when a client sends WriteProperty to a commandable
 // output's Present_Value. The value arrives already decoded into the matching
@@ -859,21 +811,18 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
         objectInstance == ANALOG_VALUE_INSTANCE &&
         propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE) {
         g_analogValue1Value = value;
-        BACnetStack_UpdateValue(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
-                                ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE);
+        if (!BACnetStack_UpdateValue(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
+                                     ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE)) {
+            printf("Warning: could not re-evaluate Analog Value 1 (Diamond).\n");
+        }
         printf("WriteProperty: Analog Value 1 (Diamond) <- %.2f\n", value);
         return true;
     }
     Commandable* c = GetCommandable(objectType, objectInstance);
     if (c != NULL && objectType == OBJECT_TYPE_ANALOG_OUTPUT &&
         propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE) {
-        // An Analog Output accepts any REAL here. A real device that models the
-        // optional Min_Pres_Value / Max_Pres_Value properties would reject an
-        // out-of-band value with value-out-of-range, exactly as the Binary and
-        // Multi-State Output setters below do for their fixed ranges:
-        //     if (value < g_min || value > g_max) {
-        //         *errorCode = ERROR_CODE_VALUE_OUT_OF_RANGE; return false;
-        //     }
+        // An Analog Output accepts any REAL here: this example does not serve the
+        // optional Min_Pres_Value / Max_Pres_Value, so it has no range to check.
         CommandWrite(c, priority, (double)value);
         printf("WriteProperty: Analog Output %u (Chartreuse) <- %.2f @ priority %u\n",
                objectInstance, value, EffectivePriority(priority));
@@ -965,95 +914,55 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// Shared password check for DeviceCommunicationControl and ReinitializeDevice.
-// A device with no configured password (g_dccPassword == "") accepts any request.
-// The length is checked first (so the byte compare never reads past the wire
-// buffer, which is NOT null-terminated). The byte loop folds into one accumulator
-// rather than short-circuiting on the first wrong byte, so it does not leak WHERE
-// the password first differs; the length itself is not treated as secret.
-static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
-    const uint32_t requiredLength = (uint32_t)strlen(g_dccPassword);
-    if (requiredLength == 0) {
-        return true; // no password required
-    }
-    if (password == NULL || passwordLength != requiredLength) {
-        return false;
-    }
-    unsigned diff = 0;
-    for (uint32_t i = 0; i < requiredLength; ++i) {
-        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)g_dccPassword[i]);
-    }
-    return diff == 0;
-}
-
-// -----------------------------------------------------------------------------
-// 2c. DeviceCommunicationControl callback - the B-ASC addition (DM-DCC-B)
+// 4. DeviceCommunicationControl and ReinitializeDevice: password-checked device
+//    management (DM-DCC-B, DM-RD-B)
+//    https://bacnetstack.com/documentation/using-the-stack/device-communication-control/
+//    https://bacnetstack.com/documentation/using-the-stack/reinitialize-device/
 //
 // A management station sends DeviceCommunicationControl to tell a device to stop
-// or resume communicating - useful to quiet a noisy device during commissioning.
-// The CAS BACnet Stack runs the actual enable/disable state machine (and the
-// optional re-enable timer) for us; this callback's job is to (a) validate the
-// optional password and (b) let the application know what was asked.
+// or resume initiating messages - useful to quiet a noisy device during
+// commissioning - and ReinitializeDevice to restart it. The CAS BACnet Stack runs
+// the enable/disable state machine (and the optional re-enable timer) and the
+// restart exchange; these callbacks check the optional password and tell the
+// application what was asked.
+//
+// Return true to accept. On a false return, set *errorCode to the error you
+// mean, on every path. If you leave it unset, DeviceCommunicationControl answers
+// SECURITY / password-failure (the stack presets that code) and
+// ReinitializeDevice answers SERVICES / service-request-denied.
+// DeviceCommunicationControl sends optional-functionality-not-supported and
+// service-request-denied as SERVICES errors, and any other code as SECURITY /
+// password-failure.
+// -----------------------------------------------------------------------------
+
+// DeviceCommunicationControl (DM-DCC-B).
 //
 //   enableDisable: 0 = enable (resume), 1 = disable (stop initiating AND
 //                  responding), 2 = disable-initiation (keep responding).
 //   useTimeDuration/timeDuration: if set, the device auto-re-enables after
 //                  timeDuration minutes. The stack handles that timer.
 //
-// Return true to accept (the stack then applies the new communication state), or
-// false with *errorCode = password-failure to reject a bad password.
-//
 // NOTE (Protocol_Revision >= 20): the plain "disable" value (1) is DEPRECATED.
 // Even if this callback accepts it, the stack rejects the request with
 // service-request-denied - the standard now expects "disable-initiation" (2)
-// (the device keeps answering reads but stops initiating). So at rev 30 only
-// enable (0) and disable-initiation (2) actually take effect.
-// -----------------------------------------------------------------------------
+// (the device keeps answering reads but stops initiating). So at revision 30
+// only enable (0) and disable-initiation (2) actually take effect.
 bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t enableDisable,
                                 const char* password, const uint8_t passwordLength,
                                 const bool useTimeDuration, const uint16_t timeDuration,
                                 uint32_t* errorCode) {
     if (deviceInstance != g_deviceInstance) {
-        // Not our device. Set *errorCode even here - see the note at the end of
-        // this function: a false return with *errorCode unset ships
-        // "Error Code = success(84)", which is meaningless on the wire.
+        // Not our device. Set *errorCode on every false return (section 4 header).
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-
-    // Check the password if this device requires one. A device with no configured
-    // password (g_dccPassword == "") accepts any request.
-    //
-    // Compare by LENGTH FIRST, then bytes. The reason is not buffer safety - the
-    // stack hands us a null-terminated string - it is that a BACnet
-    // CharacterString may legitimately contain embedded NULs, and strcmp would
-    // silently compare only up to the first one. Never strcmp a wire string.
-    //
-    // On a mismatch we set *errorCode = password-failure, and the stack pairs
-    // that specific code with Error Class = SECURITY (clause 16.1.1.3.1).
-    //
-    // NOTE ON SECURITY, because this is a tutorial and the honest answer matters:
-    // a DCC password crosses the wire in PLAINTEXT. This is not a security
-    // boundary - it is a guard against accidents. Anyone who can time this
-    // compare can simply sniff the password instead. If you need real protection,
-    // use BACnet/SC. (Do not read the accumulator loop below as a constant-time
-    // compare: the printf on the reject path dwarfs any timing signal it removes.)
-    const size_t requiredLength = strlen(g_dccPassword);
-    if (requiredLength > 0) {
-        bool matches = (password != NULL) && (passwordLength == requiredLength);
-        if (matches) {
-            for (size_t i = 0; i < requiredLength; ++i) {
-                if (password[i] != g_dccPassword[i]) {
-                    matches = false;
-                    break;
-                }
-            }
-        }
-        if (!matches) {
-            printf("DeviceCommunicationControl: REJECTED (password failure)\n");
-            *errorCode = ERROR_CODE_PASSWORD_FAILURE;
-            return false;
-        }
+    // On a mismatch, password-failure: the stack pairs that code with Error Class
+    // SECURITY (clause 16.1.1.3.1). The password crosses the wire in plaintext:
+    // a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
+        printf("DeviceCommunicationControl: REJECTED (password failure)\n");
+        *errorCode = ERROR_CODE_PASSWORD_FAILURE;
+        return false;
     }
 
     // NOTE: the stack applies the deprecation rule AFTER this callback. For the
@@ -1070,24 +979,8 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         printf("DeviceCommunicationControl: %s (indefinitely)\n", action);
     }
     // Accept. Nothing to write to *errorCode on the success path.
-    //
-    // IMPORTANT, AND IT IS NOT WHAT YOU WOULD GUESS: this callback MUST set
-    // *errorCode on EVERY `false` return. The DCC path has no default. The stack
-    // pre-initialises errorCode to BACnetErrorCode::success (which is 84, NOT 0)
-    // and then, on a false return, does:
-    //     if (errorCode == passwordFailure) -> Error Class SECURITY
-    //     else                              -> Error Class SERVICES, code = errorCode
-    // So returning false without setting *errorCode puts the literal nonsense
-    // "Error Class = SERVICES, Error Code = success(84)" on the wire.
-    //
-    // This differs from the SetProperty* callbacks, which DO have a sensible
-    // fallback (writeAccessDenied) - so do not carry the habit across.
     return true;
 }
-
-// -----------------------------------------------------------------------------
-// 2d. The remaining B-AAC service callbacks
-// -----------------------------------------------------------------------------
 
 // ReinitializeDevice (DM-RD-B). A management station asks the device to restart.
 // reinitializedState: 0 = COLDSTART, 1 = WARMSTART (2..6 are backup/restore states
@@ -1098,12 +991,12 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
                         const char* password, const uint32_t passwordLength,
                         uint32_t* errorCode) {
     if (deviceInstance != g_deviceInstance) {
-        // Not our device. Set *errorCode even here (see the DCC note): an unset
-        // false return ships the meaningless "Error Code = success(84)".
+        // Not our device. Set *errorCode on every false return (section 4 header).
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // Same password as DeviceCommunicationControl; it crosses the wire in plaintext.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("ReinitializeDevice: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1136,19 +1029,24 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
     return false;
 }
 
+// -----------------------------------------------------------------------------
+// 5. The device clock: Local_Date, Local_Time and time synchronisation
+//    (DM-TS-B, DM-UTC-B)
+//    https://bacnetstack.com/documentation/platforms/time/
+// -----------------------------------------------------------------------------
+
 // The device's clock (DM-TS-B / DM-UTC-B). Local_Date and Local_Time (Device
 // properties 56 and 57) are this device's local clock: the host's wall clock plus
-// g_clockOffsetSeconds, the correction the last TimeSynchronization or
+// common/'s clock offset, the correction the last TimeSynchronization or
 // UTCTimeSynchronization applied (SetSystemTime below). The application must serve
 // both - the stack does not invent them - and the stack's Schedule and Calendar
-// engines evaluate against these two properties, not against CallbackGetSystemTime.
-// So a time sync moves Saffron and Cream, while the shared helper's GetSystemTime
-// (event time stamps, COV lifetimes) stays on the host clock and stays monotonic.
+// engines evaluate against these two properties, so a time sync moves Saffron and
+// Cream. common/ hands the stack the same clock (its GetSystemTime callback), so
+// event time stamps and COV lifetimes follow the sync too.
 // A real device would set its RTC instead of keeping an offset.
-static time_t g_clockOffsetSeconds = 0;
 
 static bool GetDeviceLocalTm(struct tm* deviceLocalTm) {
-    const time_t deviceNow = time(NULL) + g_clockOffsetSeconds;
+    const time_t deviceNow = CASExampleHelper::GetDeviceTime();
 #if defined(_WIN32)
     return localtime_s(deviceLocalTm, &deviceNow) == 0;
 #else
@@ -1206,7 +1104,7 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
 // SetSystemTime (DM-TS-B and DM-UTC-B). The stack executes both
 // TimeSynchronization and UTCTimeSynchronization and, after converting UTC to
 // local time for the UTC variant, calls this one callback so the application can
-// set its clock. This example sets its device clock (g_clockOffsetSeconds above):
+// set its clock. This example sets its device clock (common/'s SetClockOffsetSeconds):
 // Local_Date / Local_Time, and with them Schedule 1 and Calendar 1, follow the
 // synchronised time from the next read or tick.
 bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint8_t month,
@@ -1240,11 +1138,16 @@ bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint
                1900u + year, month, day, hour, minute, second);
         return false;
     }
-    g_clockOffsetSeconds = requestedTime - time(NULL);
+    CASExampleHelper::SetClockOffsetSeconds((int64_t)(requestedTime - time(NULL)));
     printf("SetSystemTime: %04u-%02u-%02u %02u:%02u:%02u (device clock is now %lld s from the host clock)\n",
-           1900u + year, month, day, hour, minute, second, (long long)g_clockOffsetSeconds);
+           1900u + year, month, day, hour, minute, second, (long long)CASExampleHelper::GetClockOffsetSeconds());
     return true;
 }
+
+// -----------------------------------------------------------------------------
+// 6. AcknowledgeAlarm: an operator acknowledges an alarm (AE-ACK-B)
+//    https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+// -----------------------------------------------------------------------------
 
 // AcknowledgeAlarm (AE-ACK-B) - "Tracking acknowledgments of alarms from human
 // operators" (135-2024 L.4.2). The STACK runs the 13.5.2 service procedure: it finds
@@ -1292,21 +1195,8 @@ bool AcknowledgeAlarm(const uint32_t deviceInstance, const uint32_t acknowledgin
     return true; // accept; the stack decides whether the acknowledgement matches the alarm
 }
 
-// Build the 6-octet BACnet/IP connection string for the LOCAL SUBNET BROADCAST:
-// the directed broadcast address (IP | ~mask) followed by the UDP port in network
-// byte order. (When the mask is 0.0.0.0 - the helper's fallback - this collapses to
-// the limited broadcast 255.255.255.255.)
-static void LocalBroadcastConnString(uint8_t out[6]) {
-    out[0] = (uint8_t)(g_ipAddress[0] | ~g_ipSubnetMask[0]);
-    out[1] = (uint8_t)(g_ipAddress[1] | ~g_ipSubnetMask[1]);
-    out[2] = (uint8_t)(g_ipAddress[2] | ~g_ipSubnetMask[2]);
-    out[3] = (uint8_t)(g_ipAddress[3] | ~g_ipSubnetMask[3]);
-    out[4] = (uint8_t)(g_bacnetIpUdpPort >> 8);
-    out[5] = (uint8_t)(g_bacnetIpUdpPort & 0xFF);
-}
-
 // -----------------------------------------------------------------------------
-// 3. main()
+// 7. main(): load the stack, create the device and its objects, then run it
 // -----------------------------------------------------------------------------
 int main(int argc, char** argv) {
     // Show printf output immediately, even when stdout is piped to a file.
@@ -1324,11 +1214,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // g_firmwareRevision (Device object property 44) - see its own doc
-    // comment above for why this is the STACK's version, not this example's
-    // own (that's Application_Software_Version/APP_VERSION instead). Must
-    // happen after LoadBACnetFunctions() (these getters ARE some of the
-    // functions it loads) and before the Device object is ever readable.
+    // Firmware_Revision is the stack's version (Application_Software_Version is
+    // APP_VERSION). Set it after LoadBACnetFunctions(), which loads these getters.
     {
         char buf[32];
         snprintf(buf, sizeof(buf), "%u.%u.%u.%u",
@@ -1378,7 +1265,8 @@ int main(int argc, char** argv) {
     CASExampleHelper::SetNetworkPortInstance(NETWORK_PORT_INSTANCE);
     // The transport + time callbacks are shared boilerplate.
     CASExampleHelper::RegisterCommonCallbacks();
-    // The property callbacks are specific to this example.
+    // The property callbacks are specific to this example (sections 2 and 3).
+    // https://bacnetstack.com/documentation/api-reference/property-callbacks/
     BACnetStack_RegisterCallbackGetPropertyReal(GetPropertyReal);
     BACnetStack_RegisterCallbackGetPropertyEnumerated(GetPropertyEnumerated);
     BACnetStack_RegisterCallbackGetPropertyUnsignedInteger(GetPropertyUnsignedInteger);
@@ -1396,7 +1284,7 @@ int main(int argc, char** argv) {
     BACnetStack_RegisterCallbackSetPropertyEnumerated(SetPropertyEnumerated);
     BACnetStack_RegisterCallbackSetPropertyUnsignedInteger(SetPropertyUnsignedInteger);
     BACnetStack_RegisterCallbackSetPropertyNull(SetPropertyNull);
-    // Device-management callbacks (B-ASC + the B-AAC additions).
+    // Device-management and alarm callbacks (sections 4 to 6).
     BACnetStack_RegisterCallbackDeviceCommunicationControl(DeviceCommunicationControl); // DM-DCC-B
     BACnetStack_RegisterCallbackReinitializeDevice(ReinitializeDevice);                 // DM-RD-B
     BACnetStack_RegisterCallbackSetSystemTime(SetSystemTime);              // DM-TS-B / DM-UTC-B
@@ -1411,36 +1299,63 @@ int main(int argc, char** argv) {
     // Enable the services a B-AAC must execute. We set each one explicitly so the
     // profile requirements are obvious. (We deliberately do NOT enable SubscribeCOV
     // or the scheduling services - those are not required by B-AAC.)
-    const struct { uint32_t service; const char* name; } services[] = {
-        { SERVICE_READ_PROPERTY,                 "ReadProperty (DS-RP-B)" },
-        { SERVICE_READ_PROPERTY_MULTIPLE,        "ReadPropertyMultiple (DS-RPM-B)" },
-        { SERVICE_WRITE_PROPERTY,                "WriteProperty (DS-WP-B)" },
-        { SERVICE_WRITE_PROPERTY_MULTIPLE,       "WritePropertyMultiple (DS-WPM-B)" },
-        { SERVICE_DEVICE_COMMUNICATION_CONTROL,  "DeviceCommunicationControl (DM-DCC-B)" },
-        { SERVICE_REINITIALIZE_DEVICE,           "ReinitializeDevice (DM-RD-B)" },
-        { SERVICE_TIME_SYNCHRONIZATION,          "TimeSynchronization (DM-TS-B)" },
-        { SERVICE_UTC_TIME_SYNCHRONIZATION,      "UTCTimeSynchronization (DM-UTC-B)" },
-        { SERVICE_ACKNOWLEDGE_ALARM,             "AcknowledgeAlarm (AE-ACK-B)" },
-        { SERVICE_GET_EVENT_INFORMATION,         "GetEventInformation (AE-INFO-B)" },
-        { SERVICE_CONFIRMED_EVENT_NOTIFICATION,  "ConfirmedEventNotification (AE-N-I-B)" },
-        { SERVICE_UNCONFIRMED_EVENT_NOTIFICATION,"UnconfirmedEventNotification (AE-N-I-B)" },
-    };
-    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
-        if (!BACnetStack_SetServiceEnabled(g_deviceInstance, services[i].service, true)) {
-            printf("Error: Failed to enable the %s service.\n", services[i].name);
-            return 1;
-        }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY, true)) {
+        printf("Error: Failed to enable the ReadProperty (DS-RP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the ReadPropertyMultiple (DS-RPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY, true)) {
+        printf("Error: Failed to enable the WriteProperty (DS-WP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the WritePropertyMultiple (DS-WPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_DEVICE_COMMUNICATION_CONTROL, true)) {
+        printf("Error: Failed to enable the DeviceCommunicationControl (DM-DCC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_REINITIALIZE_DEVICE, true)) {
+        printf("Error: Failed to enable the ReinitializeDevice (DM-RD-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the TimeSynchronization (DM-TS-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UTC_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the UTCTimeSynchronization (DM-UTC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_ACKNOWLEDGE_ALARM, true)) {
+        printf("Error: Failed to enable the AcknowledgeAlarm (AE-ACK-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_GET_EVENT_INFORMATION, true)) {
+        printf("Error: Failed to enable the GetEventInformation (AE-INFO-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_CONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the ConfirmedEventNotification (AE-N-I-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UNCONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the UnconfirmedEventNotification (AE-N-I-B) service.\n");
+        return 1;
     }
 
     // Discovery: Who-Is/I-Am (DM-DDB-B) and Who-Has/I-Have (DM-DOB-B).
     //
-    // These need enabling even though the device already ANSWERS them. The
-    // stack's service defaults are whoIs + whoHas + readProperty only
-    // (BACnetDBDevice.cpp) - iAm and iHave are left FALSE. Who-Is is answered and
-    // the start-up I-Am is sent regardless, because neither is gated on the bit;
-    // but Protocol_Services_Supported is emitted verbatim from that bitstring, so
-    // without these calls the device DOES I-Am and I-Have while telling every
-    // client it supports neither. The README claims DM-DDB-B and DM-DOB-B; this
+    // These need enabling even though the device already ANSWERS them. By
+    // default the stack enables only Who-Is, Who-Has and ReadProperty. Who-Is is
+    // answered and the start-up I-Am is sent regardless, but
+    // Protocol_Services_Supported lists only the enabled services, so without
+    // these calls the device sends I-Am and I-Have while telling every client it
+    // supports neither. The README claims DM-DDB-B and DM-DOB-B; this
     // is what makes the claim true on the wire.
     if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_IS, true) ||
         !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_AM, true) ||
@@ -1465,7 +1380,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // --- Add the commandable OUTPUT objects (the B-SA additions) -------------
+    // --- Add the commandable OUTPUT objects ---------------------------------
     // These accept WriteProperty. We make each one commandable below.
     if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE)) {
         printf("Error: Failed to add Analog Output %u (Chartreuse).\n", ANALOG_OUTPUT_INSTANCE);
@@ -1487,6 +1402,7 @@ int main(int argc, char** argv) {
     }
 
     // --- Add the Network Port object ----------------------------------------
+    // https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/
     // Every BACnet device (Protocol_Revision 17+) must have at least one Network
     // Port object describing the port it talks on. This one is the BACnet/IP
     // application port; it is the lowest layer, so its reference port is "none".
@@ -1518,9 +1434,7 @@ int main(int argc, char** argv) {
     // IsPropertyEnabled BEFORE it ever reaches the callbacks, and for an optional
     // property that check falls back to "is it required?" - which is false. So a
     // Description branch in the callback without this enable is DEAD CODE, and
-    // the client reads back Error: unknown-property. (This example shipped
-    // exactly that bug; it was caught by a reviewer tracing the stack source, not
-    // by running it - a plausible-looking callback branch that never executes.)
+    // the client reads back Error: unknown-property.
     if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_DEVICE,
                                         g_deviceInstance, PROPERTY_IDENTIFIER_DESCRIPTION, true)) {
         printf("Error: Failed to enable Description on the Device object.\n");
@@ -1540,25 +1454,18 @@ int main(int argc, char** argv) {
     // Relinquish_Default) wins.
     //
     // WORTH KNOWING BEFORE YOU COPY THIS: for ANALOG/BINARY/MULTI-STATE OUTPUT
-    // the three calls below are effectively NO-OPS. They reproduce the
-    // stack's own defaults. Verified in the stack source:
-    //   - Present_Value on an Analog Output already defaults to required AND
-    //     writable (BACnetDBPropertyProfile.cpp: presentValue -> SetProperty(
-    //     true, true, Real)), and Priority_Array / Relinquish_Default default to
-    //     required - so AddObject already enabled all three; and
-    //   - IsPropertyCommandable() (BACnetBusinessLogic.cpp) returns true for
-    //     analogOutput / binaryOutput / multiStateOutput Present_Value
-    //     UNCONDITIONALLY - it consults no enable at all.
-    // Delete this loop and these objects still accept WriteProperty. Nothing
-    // here "flips the object into commandable mode"; the stack already did.
+    // the three calls below only repeat the stack's own defaults. An output's
+    // Present_Value is already writable and commandable, and its Priority_Array
+    // and Relinquish_Default are required, so AddObject already enabled them.
+    // Delete this loop and these objects still accept WriteProperty.
     //
     // So why keep it? Because it states the commandable contract in one visible
     // place, and because it becomes LOAD-BEARING the moment you copy this pattern
     // to an optionally-commandable type - Analog Value, Binary Value, Multi-State
-    // Value. There Priority_Array / Relinquish_Default default to OPTIONAL (not
-    // enabled), and IsPropertyCommandable() explicitly requires BOTH to be
-    // enabled before it will treat the object as commandable. Omit these calls on
-    // an Analog Value and it silently is not commandable.
+    // Value. There Priority_Array and Relinquish_Default are OPTIONAL (not
+    // enabled), and the stack treats the object as commandable only when BOTH are
+    // enabled. Omit these calls on an Analog Value and it silently is not
+    // commandable.
     //
     // Carry the INSTANCE alongside the type rather than assuming instance 1. On
     // these output types the distinction is benign (see above) - but it is fatal
@@ -1584,6 +1491,7 @@ int main(int argc, char** argv) {
     }
 
     // --- Configure intrinsic ALARMING (AE-N-I-B / AE-ACK-B / AE-INFO-B) ------
+    // https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
     // 1) Make Analog Value 1 "Diamond" writable so a client can drive its
     //    Present_Value across an alarm limit (>90 or <10).
     if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
@@ -1637,7 +1545,7 @@ int main(int argc, char** argv) {
             NOTIFICATION_CLASS_INSTANCE, NOTIFY_TYPE_ALARM,
             true /*enableToOffNormal*/, false /*enableToFault*/, true /*enableToNormal*/,
             true /*enableEventDetection*/,
-            true /*enabled - 6.x dropped this argument's default, so pass it explicitly*/)) {
+            true /*enabled*/)) {
         printf("Error: could not enable alarms on Analog Value 1 (Diamond).\n");
         return 1;
     }
@@ -1647,8 +1555,8 @@ int main(int argc, char** argv) {
     // B-AAC). The stack decodes and stores the written BACnetDestination list
     // itself - this is a constructed, stack-generated property, so nothing here
     // needs a Set callback. A device-instance recipient written this way is
-    // resolved the same DAB/Who-Is way as one seeded above (see the comment on
-    // RECIPIENT_PROCESS_IDENTIFIER).
+    // resolved through the stack's Device-Address-Binding cache, as described at
+    // RECIPIENT_PROCESS_IDENTIFIER.
     if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_NOTIFICATION_CLASS,
                                          NOTIFICATION_CLASS_INSTANCE, PROPERTY_IDENTIFIER_RECIPIENT_LIST, true)) {
         printf("Error: could not make Notification Class 1 (Crimson) Recipient_List writable.\n");
@@ -1754,10 +1662,15 @@ int main(int argc, char** argv) {
 
     // A B-AAC must also be able to DISCOVER other devices (DM-DDB-A), so broadcast
     // a Who-Is on start-up - every device on the subnet answers with its I-Am.
+    // https://bacnetstack.com/documentation/using-the-stack/acting-as-a-client/
+    // A failure is not fatal: the device still answers, it just discovers
+    // nothing until something else sends a Who-Is.
     uint8_t broadcastConn[6];
     LocalBroadcastConnString(broadcastConn);
-    BACnetStack_SendWhoIs(broadcastConn, sizeof(broadcastConn), NETWORK_PORT_INSTANCE,
-                          true /*broadcast*/, 0, NULL, 0);
+    if (!BACnetStack_SendWhoIs(broadcastConn, sizeof(broadcastConn), NETWORK_PORT_INSTANCE,
+                               true /*broadcast*/, 0, NULL, 0)) {
+        printf("Warning: could not send the start-up Who-Is.\n");
+    }
 
     printf("FYI: Device %u (\"%s\") ready. Vendor ID %u. Press 'h' for help.\n",
            g_deviceInstance, g_deviceName, VENDOR_IDENTIFIER);
@@ -1765,6 +1678,7 @@ int main(int argc, char** argv) {
     // --- Run the stack ------------------------------------------------------
     // BACnetStack_Tick() processes incoming messages and timers. Call it
     // continuously, and poll the keyboard for interactive commands.
+    // https://bacnetstack.com/documentation/using-the-stack/lifecycle/
     bool running = true;
     while (running) {
         BACnetStack_Tick();
@@ -1778,22 +1692,34 @@ int main(int argc, char** argv) {
         // example has no hardware to reset, so it demonstrates the equivalent
         // in-process work honestly rather than pretending:
         //
-        //   COLDSTART - the full power-on path: every object returns to its
-        //               start-up value, all commanded priorities are relinquished,
-        //               and the device re-announces itself with an I-Am (which is
-        //               what a client watches for to know the restart finished).
+        //   COLDSTART - the power-on path: the values this file holds return to
+        //               their start-up values, all commanded priorities are
+        //               relinquished, the device clock drops its time-sync
+        //               correction, and Diamond's alarm algorithm re-evaluates
+        //               from 50.0. What the stack holds survives: Schedule entries
+        //               added with 's' or written by a client, a written
+        //               Recipient_List, and the alarm's acknowledgment history.
+        //               The device re-announces itself with an I-Am (which is what
+        //               a client watches for to know the restart finished).
         //   WARMSTART - re-initialize communications but keep the process state a
         //               reboot would have preserved; the outputs a controls
         //               engineer commanded stay commanded. Still re-announces.
         //
         // A real device would also record Last_Restart_Reason and
-        // Time_Of_Device_Restart at this point - see docs/deferred-restart-adoption.md.
+        // Time_Of_Device_Restart at this point.
         CASExampleHelper::RestartKind restartKind;
         if (CASExampleHelper::RestartDue(&restartKind)) {
             if (restartKind == CASExampleHelper::RestartKind::Cold) {
                 printf("Restart: COLDSTART - restoring power-on state.\n");
                 g_analogInput1Value = 21.5f;
                 g_analogValue1Value = 50.0f;
+                // As SetPropertyReal does: tell the stack Diamond changed, so its
+                // OutOfRange algorithm returns Event_State to normal.
+                if (!BACnetStack_UpdateValue(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
+                                             ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE)) {
+                    printf("Warning: could not re-evaluate Analog Value 1 (Diamond).\n");
+                }
+                CASExampleHelper::SetClockOffsetSeconds(0); // back on the host clock, as at start-up
                 const Commandable analogOutputAtPowerOn = { { false }, { 0 }, 20.0 };
                 const Commandable binaryOutputAtPowerOn = { { false }, { 0 }, 0.0 };
                 const Commandable multiStateOutputAtPowerOn = { { false }, { 0 }, 1.0 };

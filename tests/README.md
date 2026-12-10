@@ -1,8 +1,8 @@
 # B-AAC Wire Tests
 
 Tests that drive the running advanced application controller over BACnet/IP from
-outside it, with a Python-simulated Peer, and fail when the controller's Profile
-Function is removed. They are written against the series' shared harness in
+outside it, with a Python client playing the operator workstation, and fail
+when what the controller is for is removed. They are written against the series' shared harness in
 [`../wiretest/`](../wiretest/README.md) (vendored, like `common/`); everything
 specific to this example is here. Python 3 standard library only - nothing to
 `pip install`.
@@ -25,18 +25,18 @@ runs them on Linux after the smoke test.
 ## The setup
 
 ```
-Workstation (127.0.0.1, ephemeral UDP port)  - the Peer: a Python operator workstation
+Workstation (127.0.0.1, ephemeral UDP port)  - the client: a Python operator workstation
     |  BACnet/IP, unicast both ways
 BACnetExampleBAAC            UDP --port   - Device 389004
 ```
 
-The Peer is a Python-simulated operator workstation (`wiretest.Workstation`), never
+The client is a Python operator workstation (`wiretest.Workstation`), never
 another example's binary. It is a client (it writes, reads, acknowledges,
 synchronises the clock) and an event recipient at once: a background thread keeps
 every EventNotification and SimpleACKs the confirmed ones within the controller's
 APDU_Timeout - or, for the silent-recipient test, does not.
 
-The Profile Function (135-2024 L.4.2): "Generation of limited alarm and event
+What a B-AAC is for (135-2024 L.4.2): "Generation of limited alarm and event
 notifications and the ability to direct them to recipients", "Tracking
 acknowledgments of alarms from human operators", "Ability to schedule actions in
 the local device based on date and time", with "Supports configuration of event
@@ -90,6 +90,6 @@ between.
 
 The alarm and device-management encoders (`wiretest.alarm`: AcknowledgeAlarm,
 GetEventInformation and its ACK parser, DeviceCommunicationControl, TimeSynchronization,
-BACnetDestination, BACnetTimeStamp, `EventNotification`) and the Peer
-(`wiretest.Workstation`) come from the series harness, `wiretest/` 0.6.0. They started
+BACnetDestination, BACnetTimeStamp, `EventNotification`) and the client
+(`wiretest.Workstation`) come from the series harness, `wiretest/` 0.7.0. They started
 here and were folded into it. `aac_setup.py` holds this example's numbers.

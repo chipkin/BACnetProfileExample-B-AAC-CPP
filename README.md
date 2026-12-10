@@ -12,14 +12,6 @@ target object on a weekly basis and on the dates in a **Calendar**, sets its
 device clock from **TimeSynchronization**, and handles
 **DeviceCommunicationControl** and **ReinitializeDevice**.
 
-What a B-AAC is for, in one sentence from ANSI/ASHRAE 135-2024 Annex L.4.2:
-**"Generation of limited alarm and event notifications and the ability to direct
-them to recipients"**, **"Tracking acknowledgments of alarms from human
-operators"** and the **"Ability to schedule actions in the local device based on
-date and time"**. This example does all three against a Peer - an operator
-workstation - and the [Wire Tests](#wire-tests) prove it; see
-[The scenario](#the-scenario-an-alarm-reaches-the-operator-and-is-acknowledged).
-
 **[Download a prebuilt binary](https://github.com/chipkin/BACnetProfileExample-B-AAC-CPP/releases)**
 (Windows and Linux x64) - or build it yourself, see [Build](#build) below.
 
@@ -28,24 +20,86 @@ workstation - and the [Wire Tests](#wire-tests) prove it; see
 - **[docs/PICS.md](docs/PICS.md)** - the Protocol Implementation Conformance
   Statement: every object, every property, and who answers it.
 
-> **Versions:** this document describes **example v1.5.1**, built and verified
-> against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
+> **Versions:** this document describes **example v1.6.0**, built and verified
+> against **CAS BACnet Stack 6.3.0** (`6.x` @ `343774c8d`), at
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
 > **What is proven, and how.** Everything in [The scenario](#the-scenario-an-alarm-reaches-the-operator-and-is-acknowledged)
 > below is driven over BACnet/IP by the automated [Wire Tests](#wire-tests),
-> against a Python operator workstation, through the customer interface of the
-> stack at this pin; each check fails when the feature it checks is removed from
-> `main.cpp`. What is not proven is in "What this example does NOT do yet" and
+> against a Python operator workstation, through the stack's public API (the
+> stack version named above); each check fails when the feature it checks is
+> removed from `main.cpp`. What is not proven is in
+> [What this example does NOT do yet](#what-this-example-does-not-do-yet) and
 > [TODO.md](TODO.md).
+
+## What is the B-AAC (Advanced Application Controller) profile?
+
+**B-AAC (BACnet Advanced Application Controller)**, defined in Annex L.4.2 of
+ANSI/ASHRAE 135, is a controller for a piece of equipment or a zone, such as an
+air handler or a VAV box. It reads and writes values like the
+simpler controller profiles, and it adds what a controller needs to run on its
+own: alarms, a schedule and a clock.
+
+What a B-AAC is for, in the words of Annex L.4.2:
+**"Generation of limited alarm and event notifications and the ability to direct
+them to recipients"**, **"Tracking acknowledgments of alarms from human
+operators"** and the **"Ability to schedule actions in the local device based on
+date and time"**. This example does all three for an operator workstation, and
+the [Wire Tests](#wire-tests) prove it.
+
+It is still a full BACnet device: a **Device** object, a **Network Port** object,
+and every object exposes all of its **required properties**. The CAS BACnet Stack
+generates most of them; this example supplies the application-specific ones.
+[docs/PICS.md](docs/PICS.md) lists every property and who answers it.
+
+More: [the B-AAC profile](https://bacnetstack.com/documentation/profiles/b-aac/) on
+bacnetstack.com, and [all the profiles](https://bacnetstack.com/profiles/).
+
+## The device this example creates
+
+```
+Device 389004  "Chipkin Example B-AAC"   (Vendor 389 - Chipkin Automation Systems)
+    ├── Analog Input  1       "Bronze"      read-only sensor (REAL, deg C)
+    ├── Binary Input  1       "Emerald"     read-only sensor (active/inactive)
+    ├── Multi-State Input 1   "Hot Pink"    read-only sensor (state 1..3)
+    ├── Analog Output 1       "Chartreuse"  writable, commandable (REAL)
+    ├── Binary Output 1       "Fuchsia"     writable, commandable (0/1)
+    ├── Multi-State Output 1  "Indigo"      writable, commandable (state 1..3)
+    ├── Analog Value 1        "Diamond"     writable; intrinsic OutOfRange ALARM
+    ├── Notification Class 1  "Crimson"     routes Diamond's alarms to recipients; Recipient_List writable (AE-CRL-B)
+    ├── Network Port 1        "Vermilion"   the BACnet/IP port (required)
+    ├── Schedule 1            "Saffron"     SCHED-I-B: drives Chartreuse on a weekly schedule + the dates in Cream
+    └── Calendar 1            "Cream"       stack-held Date_List: December 25, every year
+```
+
+The inputs and outputs are the ones the B-SA and B-ASC examples use;
+**Diamond + Crimson are the alarming objects, Saffron + Cream the scheduling
+objects**. Object names follow the series' colour convention (Device is always
+"Chipkin Example B-AAC").
+
+### How it differs from B-ASC
+
+B-AAC requires everything B-ASC does, so this example starts from the same
+objects. It does not copy three things from the
+[B-ASC example](https://github.com/chipkin/BACnetProfileExample-B-ASC-CPP),
+because none of them is what a B-AAC adds, and each would make the alarm and
+schedule code harder to follow:
+
+- **No `Min_Pres_Value` / `Max_Pres_Value` on Analog Output 1.** Chartreuse
+  accepts any REAL; the Schedule writes 5.0, 20.0 and 75.0 to it.
+- **No simulated actuator.** The outputs store what is commanded; nothing moves,
+  and `Reliability` is not served on them.
+- **No periodic I-Am.** The device sends an I-Am at start-up and after a restart.
+  Its initiated messages are the alarms, so DeviceCommunicationControl is shown
+  silencing those instead.
 
 ## The scenario: an alarm reaches the operator, and is acknowledged
 
-The Peer is an **operator workstation** (a B-OWS / B-AWS on a real site; in the
-Wire Tests, a few dozen lines of Python: `Workstation` in the series harness,
-[`wiretest/workstation.py`](wiretest/workstation.py)).
+The client is an **operator workstation** (a B-OWS / B-AWS on a real site; in the
+Wire Tests, a few dozen lines of Python: `Workstation` in the shared test
+harness, [`wiretest/workstation.py`](wiretest/workstation.py)).
 
 1. **The workstation subscribes (AE-CRL-B).** It writes Notification Class 1
    "Crimson"'s `Recipient_List` with itself as the recipient, for **confirmed**
@@ -71,7 +125,7 @@ Wire Tests, a few dozen lines of Python: `Workstation` in the series harness,
    `disable-initiation` (with the `--dcc-password`) stops the controller sending
    alarms while it still answers; `enable` resumes them.
 
-**Failure Modes**, each demonstrated by a Wire Test:
+**When it fails**, each case checked by a Wire Test:
 
 - **A stale acknowledgment** - AcknowledgeAlarm with a time stamp that is not the
   alarm's is refused with `services` / `invalid-timestamp` and acknowledges
@@ -87,10 +141,9 @@ Wire Tests, a few dozen lines of Python: `Workstation` in the series harness,
   with a wrong or missing password get `security` / `password-failure`, and the
   controller keeps sending alarms.
 
-### What is Simulation
+### What is simulated
 
-**Simulation** - non-BACnet scaffolding standing in for the physical world - is
-small here, and outside the BACnet Surface:
+Little of this example is simulated, and none of the simulation is BACnet code:
 
 - **The sensor values.** Analog Input 1 "Bronze" is moved by the up/down arrow
   keys; the other inputs are constants. A real controller reads hardware.
@@ -104,40 +157,7 @@ provides for ("modification of some or all of its BACnet objects by another
 BACnet device"). The alarm, the acknowledgment tracking, the recipient list, the
 schedule, the calendar and communication control are the stack's real engines.
 
-## What this example supports
-
-| Requirement | BIBB | This example |
-|---|---|:--:|
-| ReadProperty | DS-RP-B | ✅ |
-| ReadPropertyMultiple | DS-RPM-B | ✅ |
-| WriteProperty | DS-WP-B | ✅ |
-| WritePropertyMultiple | DS-WPM-B | ✅ |
-| Generate event notifications | AE-N-I-B | ✅ (intrinsic OutOfRange) |
-| Accept AcknowledgeAlarm | AE-ACK-B | ✅ |
-| Answer GetEventInformation | AE-INFO-B | ✅ |
-| Configurable recipient list | AE-CRL-B | ✅ |
-| Internal scheduling | SCHED-I-B | ✅ |
-| DeviceCommunicationControl | DM-DCC-B | ✅ |
-| ReinitializeDevice | DM-RD-B | ✅ (cold/warm start) |
-| Time synchronisation | DM-TS-B / DM-UTC-B | ✅ (sets the device clock: `Local_Date` / `Local_Time`, which the Schedule and Calendar follow) |
-| Who-Is/I-Am (answer + initiate), Who-Has/I-Have | DM-DDB-A,B, DM-DOB-B | ✅ |
-
-### Services (executed / B-side)
-
-| Service | Notes |
-|---------|-------|
-| ReadProperty / ReadPropertyMultiple | Responds to property reads, single or batched (DS-RP-B / DS-RPM-B). |
-| WriteProperty / WritePropertyMultiple | Accepts writes to the commandable outputs and Diamond/Crimson (DS-WP-B / DS-WPM-B). |
-| Who-Is / I-Am | Answers Who-Is with I-Am, and broadcasts an I-Am on start-up and after a restart (DM-DDB-B). Also initiates a Who-Is on start-up (DM-DDB-A). |
-| Who-Has / I-Have | Answers Who-Has with I-Have (DM-DOB-B). |
-| DeviceCommunicationControl | Enables/disables initiation, password-checked (DM-DCC-B). |
-| ReinitializeDevice | Accepts COLDSTART/WARMSTART, password-checked, deferred restart (DM-RD-B). |
-| TimeSynchronization / UTCTimeSynchronization | Sets the device clock from a management station's time sync (DM-TS-B / DM-UTC-B); see [The device clock](#the-device-clock-dm-ts-b--dm-utc-b). |
-| (Un)ConfirmedEventNotification | Sent when Diamond's intrinsic algorithm transitions (AE-N-I-B). |
-| AcknowledgeAlarm | Accepts an acknowledgement for an active event (AE-ACK-B). |
-| GetEventInformation | Reports active events (AE-INFO-B). |
-
-## Intrinsic alarming (the headline B-AAC capability)
+### Intrinsic alarming
 
 An **intrinsic** alarm is generated by the object itself, from an algorithm the
 stack runs, with no external Event Enrollment. This example arms **Analog Value 1
@@ -176,9 +196,16 @@ acknowledged.
 the `BACnetDestination` list itself; nothing in `main.cpp` needs to. A
 device-instance recipient (rather than an address) is resolved automatically: the
 stack's Device-Address-Binding cache chases it with Who-Is and starts delivering
-once it resolves (cas-bacnet-stack issue #1328).
+once it resolves.
 
-## Scheduling (SCHED-I-B)
+More: [COV, alarms and trends](https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/)
+on bacnetstack.com, and the BIBB pages for
+[AE-N-I-B](https://bacnetstack.com/documentation/bibbs/ae-n-i-b/),
+[AE-ACK-B](https://bacnetstack.com/documentation/bibbs/ae-ack-b/),
+[AE-INFO-B](https://bacnetstack.com/documentation/bibbs/ae-info-b/) and
+[AE-CRL-B](https://bacnetstack.com/documentation/bibbs/ae-crl-b/).
+
+### Scheduling (SCHED-I-B)
 
 **Schedule 1 "Saffron"** writes **Analog Output 1 "Chartreuse"**'s `Present_Value`
 at priority 8, on two kinds of trigger:
@@ -203,7 +230,14 @@ adds a `Weekly_Schedule` entry for **right now** on the device clock, so the new
 entry is immediately the latest transition today and Chartreuse moves within a
 second or two.
 
-## The device clock (DM-TS-B / DM-UTC-B)
+`Priority_For_Writing` (8) sits below a manual override: `WriteProperty`
+Chartreuse at a priority 1-7 and it wins over the schedule until that slot is
+relinquished.
+
+More: [SCHED-I-B](https://bacnetstack.com/documentation/bibbs/sched-i-b/) on
+bacnetstack.com.
+
+### The device clock (DM-TS-B / DM-UTC-B)
 
 The Device's `Local_Date` and `Local_Time` are served by `main.cpp`
 (`GetPropertyDate` / `GetPropertyTime`): the host's wall clock plus the
@@ -211,46 +245,105 @@ correction the last TimeSynchronization or UTCTimeSynchronization applied
 (`SetSystemTime`). The stack does not invent these two properties, and its
 Schedule and Calendar engines read them - an example that does not serve them has
 a Schedule that never evaluates. A real device would set its real-time clock
-instead of keeping an offset. Event time stamps and COV lifetimes use the shared
-helper's `GetSystemTime`, which stays on the host clock.
+instead of keeping an offset. common/ hands the stack the same clock (its
+`GetSystemTime` callback), so event time stamps and COV lifetimes follow a time
+sync too.
 
-`Priority_For_Writing` (8) sits below a manual override: `WriteProperty`
-Chartreuse at a priority 1-7 and it wins over the schedule until that slot is
-relinquished.
+More: [the device clock](https://bacnetstack.com/documentation/platforms/time/)
+on bacnetstack.com.
 
-## The device this example creates
+### Communication control and restart (DM-DCC-B / DM-RD-B)
 
-```
-Device 389004  "Chipkin Example B-AAC"   (Vendor 389 - Chipkin Automation Systems)
-    ├── Analog Input  1       "Bronze"      read-only sensor (REAL, deg C)
-    ├── Binary Input  1       "Emerald"     read-only sensor (active/inactive)
-    ├── Multi-State Input 1   "Hot Pink"    read-only sensor (state 1..3)
-    ├── Analog Output 1       "Chartreuse"  writable, commandable (REAL)
-    ├── Binary Output 1       "Fuchsia"     writable, commandable (0/1)
-    ├── Multi-State Output 1  "Indigo"      writable, commandable (state 1..3)
-    ├── Analog Value 1        "Diamond"     writable; intrinsic OutOfRange ALARM
-    ├── Notification Class 1  "Crimson"        routes Diamond's alarms to recipients; Recipient_List writable (AE-CRL-B)
-    ├── Network Port 1        "Vermilion"   the BACnet/IP port (required)
-    ├── Schedule 1             "Saffron"     SCHED-I-B: drives Chartreuse on a weekly schedule + the dates in Cream
-    └── Calendar 1             "Cream"       stack-held Date_List: December 25, every year
-```
+DeviceCommunicationControl and ReinitializeDevice share one password check
+(`CASExampleHelper::PasswordMatches()`), set with `--dcc-password`. The stack runs
+the enable/disable state machine; `disable-initiation` stops the alarms while
+the device keeps answering.
 
-The three inputs are the series' shared minimum; the outputs come from B-SA/B-ASC;
-**Diamond + Crimson are the B-AAC alarming additions; Saffron + Cream are the B-AAC
-scheduling additions**. Object names follow the series' colour convention (Device
-is always "Chipkin Example B-AAC").
+A ReinitializeDevice is **accepted, then carried out**: the callback only
+schedules the restart and returns, so the SimpleACK reaches the client first;
+about a second later the main loop performs it. Restart inside the callback and
+the client never gets its SimpleACK and reports the device as not responding.
+This example has no hardware to reset, so it restarts in the same process:
+
+- **COLDSTART** returns what `main.cpp` holds to its power-on values: the
+  sensor and alarm values, every commanded output priority, and the device clock
+  (back on the host clock, without the last time sync's correction). Diamond's
+  alarm re-evaluates from 50. What the **stack** holds survives the restart: a
+  `Weekly_Schedule` entry added with `s` or written by a client, a written
+  `Recipient_List`, and the alarm's acknowledgment history. A real device that
+  restarts from power-on starts from its configuration instead.
+- **WARMSTART** keeps the commanded outputs and the clock.
+
+Both send an I-Am when they finish. More:
+[DeviceCommunicationControl](https://bacnetstack.com/documentation/using-the-stack/device-communication-control/)
+and [ReinitializeDevice](https://bacnetstack.com/documentation/using-the-stack/reinitialize-device/)
+on bacnetstack.com.
+
+## What this example supports
+
+The example implements the capabilities below. Every BIBB the B-AAC profile
+requires is here.
+
+### BIBBs (BACnet Interoperability Building Blocks)
+
+| BIBB | Requirement | Supported |
+|------|-------------|:---------:|
+| [DS-RP-B](https://bacnetstack.com/documentation/bibbs/ds-rp-b/) | ReadProperty | ✅ |
+| [DS-RPM-B](https://bacnetstack.com/documentation/bibbs/ds-rpm-b/) | ReadPropertyMultiple | ✅ |
+| [DS-WP-B](https://bacnetstack.com/documentation/bibbs/ds-wp-b/) | WriteProperty | ✅ |
+| [DS-WPM-B](https://bacnetstack.com/documentation/bibbs/ds-wpm-b/) | WritePropertyMultiple | ✅ |
+| [AE-N-I-B](https://bacnetstack.com/documentation/bibbs/ae-n-i-b/) | Generate event notifications | ✅ (intrinsic OutOfRange) |
+| [AE-ACK-B](https://bacnetstack.com/documentation/bibbs/ae-ack-b/) | Accept AcknowledgeAlarm | ✅ |
+| [AE-INFO-B](https://bacnetstack.com/documentation/bibbs/ae-info-b/) | Answer GetEventInformation | ✅ |
+| [AE-CRL-B](https://bacnetstack.com/documentation/bibbs/ae-crl-b/) | Configurable recipient list | ✅ |
+| [SCHED-I-B](https://bacnetstack.com/documentation/bibbs/sched-i-b/) | Internal scheduling | ✅ |
+| [DM-DCC-B](https://bacnetstack.com/documentation/bibbs/dm-dcc-b/) | DeviceCommunicationControl | ✅ |
+| [DM-RD-B](https://bacnetstack.com/documentation/bibbs/dm-rd-b/) | ReinitializeDevice | ✅ (cold/warm start) |
+| [DM-TS-B](https://bacnetstack.com/documentation/bibbs/dm-ts-b/) | TimeSynchronization | ✅ (sets the device clock: `Local_Date` / `Local_Time`, which the Schedule and Calendar follow) |
+| [DM-UTC-B](https://bacnetstack.com/documentation/bibbs/dm-utc-b/) | UTCTimeSynchronization | ✅ (the same clock) |
+| [DM-DDB-A](https://bacnetstack.com/documentation/bibbs/dm-ddb-a/) | Initiate Who-Is | ✅ (on start-up) |
+| [DM-DDB-B](https://bacnetstack.com/documentation/bibbs/dm-ddb-b/) | Answer Who-Is with I-Am | ✅ |
+| [DM-DOB-B](https://bacnetstack.com/documentation/bibbs/dm-dob-b/) | Answer Who-Has with I-Have | ✅ |
+
+### Services (executed / B-side)
+
+| Service | Notes |
+|---------|-------|
+| ReadProperty / ReadPropertyMultiple | Responds to property reads, single or batched (DS-RP-B / DS-RPM-B). |
+| WriteProperty / WritePropertyMultiple | Accepts writes to the commandable outputs and Diamond/Crimson (DS-WP-B / DS-WPM-B). |
+| Who-Is / I-Am | Answers Who-Is with I-Am, and broadcasts an I-Am on start-up and after a restart (DM-DDB-B). Also initiates a Who-Is on start-up (DM-DDB-A). |
+| Who-Has / I-Have | Answers Who-Has with I-Have (DM-DOB-B). |
+| DeviceCommunicationControl | Enables/disables initiation, password-checked (DM-DCC-B). |
+| ReinitializeDevice | Accepts COLDSTART/WARMSTART, password-checked; restarts after the SimpleACK is sent (DM-RD-B). |
+| TimeSynchronization / UTCTimeSynchronization | Sets the device clock from a management station's time sync (DM-TS-B / DM-UTC-B); see [The device clock](#the-device-clock-dm-ts-b--dm-utc-b). |
+| (Un)ConfirmedEventNotification | Sent when Diamond's intrinsic algorithm transitions (AE-N-I-B). |
+| AcknowledgeAlarm | Accepts an acknowledgement for an active event (AE-ACK-B). |
+| GetEventInformation | Reports active events (AE-INFO-B). |
+
+### Object types
+
+| Object type | Instance | Name |
+|-------------|:--------:|------|
+| Device | 389004 | Chipkin Example B-AAC |
+| Analog Input | 1 | Bronze |
+| Binary Input | 1 | Emerald |
+| Multi-State Input | 1 | Hot Pink |
+| Analog Output | 1 | Chartreuse |
+| Binary Output | 1 | Fuchsia |
+| Multi-State Output | 1 | Indigo |
+| Analog Value | 1 | Diamond |
+| Notification Class | 1 | Crimson |
+| Network Port | 1 | Vermilion |
+| Schedule | 1 | Saffron |
+| Calendar | 1 | Cream |
 
 Every required property of every object, and who answers it, is in
 [docs/PICS.md](docs/PICS.md).
 
-## What this example does NOT do yet
+### What this example does NOT do yet
 
 Full detail and "what it would take" is in **[TODO.md](TODO.md)**.
 
-- **Event time stamps are on the host clock, not the synchronised device
-  clock.** A TimeSynchronization moves `Local_Date` / `Local_Time` (and so the
-  Schedule and Calendar), but alarm time stamps come from the shared helper's
-  `GetSystemTime`, which stays on the host clock. A real device has one clock.
 - **An alarm raised while initiation is disabled is not sent later.** During
   DCC `disable-initiation` a transition still happens (`Event_State`,
   `Acked_Transitions`, GetEventInformation all show it) but its notification is
@@ -283,8 +376,8 @@ This is a **self-contained** project. It ships:
 - `CMakeLists.txt` - the build, the same on Windows, Linux, and macOS.
 - `docs/PICS.md` - the conformance statement.
 - `TODO.md` - what B-AAC requires that this example does not yet do, and why.
-- `tests/` - the Wire Tests (see [Wire Tests](#wire-tests)), and `wiretest/`, the
-  series' shared Python harness they are written against (vendored, like `common/`).
+- `tests/` - the [Wire Tests](#wire-tests), and `wiretest/`, the shared Python
+  harness they are written against (vendored, like `common/`).
 - `submodules/cas-bacnet-stack/` - the **CAS BACnet Stack as a git submodule**
   (private; requires a license - see above). Its sources are compiled into the
   executable, so there is no library or DLL to build, ship, or install.
@@ -329,6 +422,15 @@ first - the build needs the stack submodule.
 If your CAS BACnet Stack lives somewhere other than the bundled submodule, point
 CMake at it: `cmake -B build -S . -D CAS_STACK_DIR=/path/to/cas-bacnet-stack`.
 
+More: [Building the examples](https://bacnetstack.com/documentation/getting-started/building-the-examples/)
+and [stack presets](https://bacnetstack.com/documentation/configuration/presets/)
+on bacnetstack.com. This example builds with the stack's default options. For a
+smaller build, the `STACK_OPTION_PROFILE_B_AAC` preset turns on the services this
+example uses and the Notification Class and Schedule objects; add the Calendar
+object (`STACK_OPTION_OBJECT_TYPE_CALENDAR`), and choose its other object types
+(Analog, Binary and Multi-State Input and Output, Analog Value, Network Port)
+yourself.
+
 ## Run
 
 ```bash
@@ -342,9 +444,9 @@ CMake at it: `cmake -B build -S . -D CAS_STACK_DIR=/path/to/cas-bacnet-stack`.
 Expected output:
 
 ```
-BACnet B-AAC (Advanced Application Controller) Example - C++ v1.5.1
-CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.6.1
+BACnet B-AAC (Advanced Application Controller) Example - C++ v1.6.0
+CAS BACnet Stack version: 6.3.0.0
+Common helper (common/) version: 3.7.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
 TX 8 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: Who-Is
@@ -366,7 +468,9 @@ firewall. To use a different port, pass `--port` (see below).
 > **A few red `Error:` lines at start-up are possible and are not your bug** -
 > they are the stack's own debug logging (for example the device hearing its own
 > broadcast I-Am); on a quiet network there may be none.
-> [TUTORIAL.md](TUTORIAL.md#troubleshooting) explains it.
+> [TUTORIAL.md](TUTORIAL.md#troubleshooting) explains it. More: [Troubleshooting](https://bacnetstack.com/documentation/getting-started/troubleshooting/)
+> and [debug logging](https://bacnetstack.com/documentation/using-the-stack/debug-logging/)
+> on bacnetstack.com.
 
 ### Command-line options
 
@@ -431,8 +535,10 @@ For a property-by-property review against the conformance statement, see
 
 ## Wire Tests
 
-Steps 1-9 above, automated, plus the Failure Modes: Python plays the operator
-workstation and drives the running example over BACnet/IP from outside it. Python 3
+The **Wire Tests** are the checks above, automated: Python scripts that start the
+example and act as a BACnet client, talking to it over BACnet/IP (UDP) from
+outside, as a real controller would. Here the client plays the operator
+workstation, and the tests also cover each case under "When it fails". Python 3
 standard library only:
 
 ```bash
@@ -455,66 +561,66 @@ check proves and how each was shown to fail without its feature.
 
 ## The BACnet profile example series
 
-<!-- PROFILE-TABLE:BEGIN (generated from cas-bacnet-stack-examples/docs/profile-table.md - do not edit here) -->
-There is one example repository per standardized device profile in ASHRAE 135-2024 Annex L. An example marked ⛔ is blocked: the stack cannot yet perform that profile's function through its customer interface, and the example's README says what it does today. Pick the profile your device claims, then the language you build in. "Ask" means the example hasn't been built yet for that language - [contact Chipkin](https://store.chipkin.com/contact-us) if you need one.
+<!-- PROFILE-TABLE:BEGIN (the same table is in every example repository: change them all together) -->
+There is one example repository per standardized device profile in ASHRAE 135-2024 Annex L. An example marked ⛔ is blocked: the stack cannot yet perform that profile's function through its public API, and the example's README says what it does today. Pick the profile your device claims, then the language you build in. "Ask" means the example hasn't been built yet for that language - [contact Chipkin](https://store.chipkin.com/contact-us) if you need one.
 
 ### Controllers (Annex L.4)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-SS** Smart Sensor | [B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP) | [B-SS-Node](https://github.com/chipkin/BACnetProfileExample-B-SS-Node) | [B-SS-CS](https://github.com/chipkin/BACnetProfileExample-B-SS-CS) | [B-SS-Rust](https://github.com/chipkin/BACnetProfileExample-B-SS-Rust) | [B-SS-Python](https://github.com/chipkin/BACnetProfileExample-B-SS-Python) | [B-SS-Go](https://github.com/chipkin/BACnetProfileExample-B-SS-Go) |
-| **B-SA** Smart Actuator | [B-SA-CPP](https://github.com/chipkin/BACnetProfileExample-B-SA-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ASC** Application Specific Controller | [B-ASC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ASC-CPP) | [B-ASC-Node](https://github.com/chipkin/BACnetProfileExample-B-ASC-Node) | Ask | Ask | Ask | Ask |
-| **B-AAC** Advanced Application Controller | [B-AAC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AAC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-BC** Building Controller | [B-BC-CPP](https://github.com/chipkin/BACnetProfileExample-B-BC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-SS**](https://bacnetstack.com/documentation/profiles/b-ss/) Smart Sensor | [B-SS-CPP](https://github.com/chipkin/BACnetProfileExample-B-SS-CPP) | [B-SS-Node](https://github.com/chipkin/BACnetProfileExample-B-SS-Node) | [B-SS-CS](https://github.com/chipkin/BACnetProfileExample-B-SS-CS) | [B-SS-Rust](https://github.com/chipkin/BACnetProfileExample-B-SS-Rust) | [B-SS-Python](https://github.com/chipkin/BACnetProfileExample-B-SS-Python) | [B-SS-Go](https://github.com/chipkin/BACnetProfileExample-B-SS-Go) |
+| [**B-SA**](https://bacnetstack.com/documentation/profiles/b-sa/) Smart Actuator | [B-SA-CPP](https://github.com/chipkin/BACnetProfileExample-B-SA-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ASC**](https://bacnetstack.com/documentation/profiles/b-asc/) Application Specific Controller | [B-ASC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ASC-CPP) | [B-ASC-Node](https://github.com/chipkin/BACnetProfileExample-B-ASC-Node) | Ask | Ask | Ask | Ask |
+| [**B-AAC**](https://bacnetstack.com/documentation/profiles/b-aac/) Advanced Application Controller | [B-AAC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AAC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-BC**](https://bacnetstack.com/documentation/profiles/b-bc/) Building Controller | [B-BC-CPP](https://github.com/chipkin/BACnetProfileExample-B-BC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Life safety controllers (Annex L.5)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-LSC** Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ALSC** Advanced Life Safety Controller | [B-ALSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ALSC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LSC**](https://bacnetstack.com/documentation/profiles/b-lsc/) Life Safety Controller | [B-LSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-LSC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ALSC**](https://bacnetstack.com/documentation/profiles/b-alsc/) Advanced Life Safety Controller | [B-ALSC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ALSC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Access control controllers (Annex L.6)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-ACC** Access Control Controller | [B-ACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
-| **B-AACC** Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) ⛔ blocked on [stack #2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACC**](https://bacnetstack.com/documentation/profiles/b-acc/) Access Control Controller | [B-ACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACC-CPP) ⛔ blocked on stack #2150, #2044 | Ask | Ask | Ask | Ask | Ask |
+| [**B-AACC**](https://bacnetstack.com/documentation/profiles/b-aacc/) Advanced Access Control Controller | [B-AACC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AACC-CPP) ⛔ blocked on stack #2150, #2044 | Ask | Ask | Ask | Ask | Ask |
 
 ### Lighting controllers (Annex L.11)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-LD** Lighting Device | [B-LD-CPP](https://github.com/chipkin/BACnetProfileExample-B-LD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-LS** Lighting Supervisor | [B-LS-CPP](https://github.com/chipkin/BACnetProfileExample-B-LS-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LD**](https://bacnetstack.com/documentation/profiles/b-ld/) Lighting Device | [B-LD-CPP](https://github.com/chipkin/BACnetProfileExample-B-LD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-LS**](https://bacnetstack.com/documentation/profiles/b-ls/) Lighting Supervisor | [B-LS-CPP](https://github.com/chipkin/BACnetProfileExample-B-LS-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Elevator controllers (Annex L.13)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-EM** Elevator Monitor | [B-EM-CPP](https://github.com/chipkin/BACnetProfileExample-B-EM-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-EC** Elevator Controller | [B-EC-CPP](https://github.com/chipkin/BACnetProfileExample-B-EC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-AEC** Advanced Elevator Controller | [B-AEC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AEC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-EM**](https://bacnetstack.com/documentation/profiles/b-em/) Elevator Monitor | [B-EM-CPP](https://github.com/chipkin/BACnetProfileExample-B-EM-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-EC**](https://bacnetstack.com/documentation/profiles/b-ec/) Elevator Controller | [B-EC-CPP](https://github.com/chipkin/BACnetProfileExample-B-EC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-AEC**](https://bacnetstack.com/documentation/profiles/b-aec/) Advanced Elevator Controller | [B-AEC-CPP](https://github.com/chipkin/BACnetProfileExample-B-AEC-CPP) | Ask | Ask | Ask | Ask | Ask |
 
 ### Authentication and authorization (Annex L.14)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-AS** Authorization Server | [B-AS-CPP](https://github.com/chipkin/BACnetProfileExample-B-AS-CPP) ⛔ blocked on [stack #2043](https://github.com/chipkin/cas-bacnet-stack/issues/2043) | Ask | Ask | Ask | Ask | Ask |
+| [**B-AS**](https://bacnetstack.com/documentation/profiles/b-as/) Authorization Server | [B-AS-CPP](https://github.com/chipkin/BACnetProfileExample-B-AS-CPP) ⛔ blocked on stack #2043 | Ask | Ask | Ask | Ask | Ask |
 
 ### Miscellaneous (Annex L.7, combinable with any one family)
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-BBMD** Broadcast Management Device | [B-BBMD-CPP](https://github.com/chipkin/BACnetProfileExample-B-BBMD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ACDC** Access Control Door Controller | [B-ACDC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACDC-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-ACCR** Access Control Credential Reader | [B-ACCR-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACCR-CPP) ⛔ blocked on [stack #3934](https://github.com/chipkin/cas-bacnet-stack/issues/3934) | Ask | Ask | Ask | Ask | Ask |
-| **B-RTR** Router | [B-RTR-CPP](https://github.com/chipkin/BACnetProfileExample-B-RTR-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-GW** Gateway | [B-GW-CPP](https://github.com/chipkin/BACnetProfileExample-B-GW-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-DAP** Device Address Proxy | [B-DAP-CPP](https://github.com/chipkin/BACnetProfileExample-B-DAP-CPP) ⛔ blocked on [stack #2032](https://github.com/chipkin/cas-bacnet-stack/issues/2032) | Ask | Ask | Ask | Ask | Ask |
-| **B-SCHUB** BACnet/SC Hub | [B-SCHUB-CPP](https://github.com/chipkin/BACnetProfileExample-B-SCHUB-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-GENERAL** General device (Annex L.8) | *(satisfied by every example above)* | — | — | — | — | — |
+| [**B-BBMD**](https://bacnetstack.com/documentation/profiles/b-bbmd/) Broadcast Management Device | [B-BBMD-CPP](https://github.com/chipkin/BACnetProfileExample-B-BBMD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACDC**](https://bacnetstack.com/documentation/profiles/b-acdc/) Access Control Door Controller | [B-ACDC-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACDC-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-ACCR**](https://bacnetstack.com/documentation/profiles/b-accr/) Access Control Credential Reader | [B-ACCR-CPP](https://github.com/chipkin/BACnetProfileExample-B-ACCR-CPP) ⛔ blocked on stack #3934 | Ask | Ask | Ask | Ask | Ask |
+| [**B-RTR**](https://bacnetstack.com/documentation/profiles/b-rtr/) Router | [B-RTR-CPP](https://github.com/chipkin/BACnetProfileExample-B-RTR-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-GW**](https://bacnetstack.com/documentation/profiles/b-gw/) Gateway | [B-GW-CPP](https://github.com/chipkin/BACnetProfileExample-B-GW-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-DAP**](https://bacnetstack.com/documentation/profiles/b-dap/) Device Address Proxy | [B-DAP-CPP](https://github.com/chipkin/BACnetProfileExample-B-DAP-CPP) ⛔ blocked on stack #2032 | Ask | Ask | Ask | Ask | Ask |
+| [**B-SCHUB**](https://bacnetstack.com/documentation/profiles/b-schub/) BACnet/SC Hub | [B-SCHUB-CPP](https://github.com/chipkin/BACnetProfileExample-B-SCHUB-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-GENERAL**](https://bacnetstack.com/documentation/profiles/b-general/) General device (Annex L.8) | *(satisfied by every example above)* | — | — | — | — | — |
 
 ### Operator interfaces and workstations (Annex L.1–L.3, L.9–L.10, L.12)
 
@@ -522,38 +628,39 @@ Client-side profiles.
 
 | Profile | C++ | Node.js | C# | Rust | Python | Go |
 |---|---|---|---|---|---|---|
-| **B-OD** Operator Display | [B-OD-CPP](https://github.com/chipkin/BACnetProfileExample-B-OD-CPP) | Ask | Ask | Ask | Ask | Ask |
-| **B-OWS** Operator Workstation | planned | — | — | — | — | — |
-| **B-AWS** Advanced Operator Workstation | planned | — | — | — | — | — |
-| **B-XAWS** Extended Advanced Operator Workstation | planned | — | — | — | — | — |
-| **B-LSAP** Life Safety Annunciator Panel | planned | — | — | — | — | — |
-| **B-LSWS** Life Safety Workstation | planned | — | — | — | — | — |
-| **B-ALSWS** Advanced Life Safety Workstation | planned | — | — | — | — | — |
-| **B-ACSD** Access Control Security Display | planned | — | — | — | — | — |
-| **B-ACWS** Access Control Workstation | planned | — | — | — | — | — |
-| **B-AACWS** Advanced Access Control Workstation | planned | — | — | — | — | — |
-| **B-LOD** Lighting Operator Display | planned | — | — | — | — | — |
-| **B-ALWS** Advanced Lighting Workstation | planned | — | — | — | — | — |
-| **B-LCS** Lighting Control Station | planned | — | — | — | — | — |
-| **B-ALCS** Advanced Lighting Control Station | planned | — | — | — | — | — |
-| **B-ED** Elevator Display | planned | — | — | — | — | — |
-| **B-EWS** Elevator Workstation | planned | — | — | — | — | — |
-| **B-AEWS** Advanced Elevator Workstation | planned | — | — | — | — | — |
+| [**B-OD**](https://bacnetstack.com/documentation/profiles/b-od/) Operator Display | [B-OD-CPP](https://github.com/chipkin/BACnetProfileExample-B-OD-CPP) | Ask | Ask | Ask | Ask | Ask |
+| [**B-OWS**](https://bacnetstack.com/documentation/profiles/b-ows/) Operator Workstation | planned | — | — | — | — | — |
+| [**B-AWS**](https://bacnetstack.com/documentation/profiles/b-aws/) Advanced Operator Workstation | planned | — | — | — | — | — |
+| [**B-XAWS**](https://bacnetstack.com/documentation/profiles/b-xaws/) Extended Advanced Operator Workstation | planned | — | — | — | — | — |
+| [**B-LSAP**](https://bacnetstack.com/documentation/profiles/b-lsap/) Life Safety Annunciator Panel | planned | — | — | — | — | — |
+| [**B-LSWS**](https://bacnetstack.com/documentation/profiles/b-lsws/) Life Safety Workstation | planned | — | — | — | — | — |
+| [**B-ALSWS**](https://bacnetstack.com/documentation/profiles/b-alsws/) Advanced Life Safety Workstation | planned | — | — | — | — | — |
+| [**B-ACSD**](https://bacnetstack.com/documentation/profiles/b-acsd/) Access Control Security Display | planned | — | — | — | — | — |
+| [**B-ACWS**](https://bacnetstack.com/documentation/profiles/b-acws/) Access Control Workstation | planned | — | — | — | — | — |
+| [**B-AACWS**](https://bacnetstack.com/documentation/profiles/b-aacws/) Advanced Access Control Workstation | planned | — | — | — | — | — |
+| [**B-LOD**](https://bacnetstack.com/documentation/profiles/b-lod/) Lighting Operator Display | planned | — | — | — | — | — |
+| [**B-ALWS**](https://bacnetstack.com/documentation/profiles/b-alws/) Advanced Lighting Workstation | planned | — | — | — | — | — |
+| [**B-LCS**](https://bacnetstack.com/documentation/profiles/b-lcs/) Lighting Control Station | planned | — | — | — | — | — |
+| [**B-ALCS**](https://bacnetstack.com/documentation/profiles/b-alcs/) Advanced Lighting Control Station | planned | — | — | — | — | — |
+| [**B-ED**](https://bacnetstack.com/documentation/profiles/b-ed/) Elevator Display | planned | — | — | — | — | — |
+| [**B-EWS**](https://bacnetstack.com/documentation/profiles/b-ews/) Elevator Workstation | planned | — | — | — | — | — |
+| [**B-AEWS**](https://bacnetstack.com/documentation/profiles/b-aews/) Advanced Elevator Workstation | planned | — | — | — | — | — |
 
-⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
+⛔ = Blocked Example (blocked on the named stack gap). "Ask" = not yet built for that language; contact Chipkin if you need it. Profile definitions: ANSI/ASHRAE 135-2024 Annex L, and each profile's page on <https://bacnetstack.com/profiles/>. BIBB definitions: Annex K. Get the stack: <https://store.chipkin.com/services/stacks/bacnet-stack>.
 <!-- PROFILE-TABLE:END -->
 
 ## References
 
 - **ANSI/ASHRAE 135** - object model (Clause 12), alarming/events (Clause 13),
   services (Clause 16), device profiles (Annex L).
-- **What is BACnet?** - Chipkin's introduction:
-  <https://docs.chipkin.com/protocols/bacnet/>.
-- **CAS BACnet Stack** - product page and documentation:
+- **What is BACnet?** - the BACnet primer:
+  <https://bacnetstack.com/documentation/getting-started/bacnet-primer/>.
+- **CAS BACnet Stack documentation** - <https://bacnetstack.com/documentation/>.
+- **CAS BACnet Stack** - product page:
   <https://store.chipkin.com/services/stacks/bacnet-stack>.
 - **CAS BACnet Explorer** - client for testing this device:
   <https://store.chipkin.com/products/tools/cas-bacnet-explorer>.
 - **Shared helper used by this example** - [`common/README.md`](common/README.md).
 
 See also [TUTORIAL.md](TUTORIAL.md), [docs/PICS.md](docs/PICS.md),
-[TODO.md](TODO.md), [CHANGELOG.md](CHANGELOG.md), and [AGENTS.md](AGENTS.md).
+[CHANGELOG.md](CHANGELOG.md) and [TODO.md](TODO.md) (known gaps).

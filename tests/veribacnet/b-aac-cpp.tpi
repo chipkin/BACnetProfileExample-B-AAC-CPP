@@ -196,11 +196,11 @@ object-name: "Chipkin Example B-AAC"
 object-type: DEVICE
 apdu-segment-timeout: 5000
 apdu-timeout: 10000
-application-software-version: "1.5.1"
+application-software-version: "1.6.0"
 daylight-savings-status: ?
 description: "Chipkin CAS BACnet Stack example - B-AAC (Advanced Application Controller) profile. Demonstrates DS-RP/RPM/WP/WPM-B, intrinsic alarming (AE-N-I-B / AE-ACK-B / AE-INFO-B), DM-DCC-B, DM-RD-B, and time synchronisation."
 device-address-binding: ?
-firmware-revision: "6.0.23.0"
+firmware-revision: "6.3.0.0"
 local-date: ?
 local-time: ?
 max-apdu-length-accepted: 1476
@@ -280,6 +280,9 @@ ip-dns-server: "host-specific (not recorded)"
 bacnet-ip-mode: NORMAL
 ip-subnet-mask: "host-specific (not recorded)"
 bacnet-ip-udp-port: 47829
+bbmd-accept-fd-registrations: FALSE
+bbmd-broadcast-distribution-table: {}
+bbmd-foreign-device-table: {}
 changes-pending: FALSE
 command: IDLE
 fd-bbmd-address: "host-specific (not recorded)"

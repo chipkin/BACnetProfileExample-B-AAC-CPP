@@ -62,8 +62,8 @@ commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBAAC [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"]   # Linux/macOS
-.\build\Release\BACnetExampleBAAC.exe [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"]   # Windows
+./build/BACnetExampleBAAC [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"] [--dcc-password <string>] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBAAC.exe [--port 47808] [--deviceID 389004] [--deviceName "Chipkin Example B-AAC"] [--dcc-password <string>] [--xml]   # Windows
 ```
 
 Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1,
@@ -94,19 +94,27 @@ Interactive keys while running: `h` help, `q` quit, up/down nudge Analog Input 1
   `AddCalendarDateEntry`) and Saffron's exception references it
   (`AddScheduleExceptionEventWithCalendarReference`).
 - Time sync (DM-TS-B / DM-UTC-B): `SetSystemTime` sets the device clock
-  (`g_clockOffsetSeconds`) that `Local_Date` / `Local_Time` report. The shared
-  helper's `GetSystemTime` stays on the host clock (monotonic, for COV
-  lifetimes and time stamps).
+  (common/'s `SetClockOffsetSeconds`) that `Local_Date` / `Local_Time` report
+  and that common/ hands the stack as `GetSystemTime`, so event time stamps
+  and COV lifetimes follow a sync too.
 - Outputs are **commandable**: store the 16-slot `Priority_Array` +
   `Relinquish_Default` in the app (the `Commandable` struct); let the stack
   resolve `Present_Value`. Writes land via the `SetProperty*` callbacks (value)
   and `SetPropertyNull` (relinquish).
 - DeviceCommunicationControl (DM-DCC-B): the stack runs the enable/disable state
   machine; the `DeviceCommunicationControl` callback just validates the password
-  (`g_dccPassword`, from `--dcc-password`; ReinitializeDevice shares it) and logs. The deprecated plain `disable` (1) is rejected by the stack at
+  (`CASExampleHelper::PasswordMatches` against `g_dccPassword`, from
+  `--dcc-password`; ReinitializeDevice shares it) and logs. The deprecated plain `disable` (1) is rejected by the stack at
   Protocol_Revision >= 20 - only `enable` (0) and `disable-initiation` (2) apply.
-- ReinitializeDevice (DM-RD-B): accept-and-defer, never restart in the callback -
-  see [docs/deferred-restart-adoption.md](docs/deferred-restart-adoption.md).
+- ReinitializeDevice (DM-RD-B): accept-and-defer, never restart in the callback
+  (`RequestRestart` in the callback, `RestartDue` in the main loop) - see README
+  "Communication control and restart". COLDSTART restores what `main.cpp` holds
+  (values, commanded priorities, the clock offset) and re-evaluates Diamond with
+  `BACnetStack_UpdateValue`; what the stack holds (Schedule entries, a written
+  Recipient_List) survives, and the README says so.
+- The README section "How it differs from B-ASC" records why this example has no
+  Min/Max_Pres_Value, actuator simulation or periodic I-Am. Keep it current if
+  you port one of them.
 - Match the surrounding code style: `const`-correct parameters, check every stack
   return value, keep `main.cpp` linear and well-commented.
 - **Never edit `common/` in this repo alone** - it is a vendored copy shared by
