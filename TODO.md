@@ -3,7 +3,7 @@
 This example does what a B-AAC is for - alarms directed to a
 recipient, acknowledgments tracked, a local schedule driven by a synchronised
 clock - through the customer interface of the CAS BACnet Stack (`6.x` @
-`1e7dffe2b`, example v1.5.1), and the Wire Tests in [`tests/`](tests/README.md) prove it against a
+`343774c8d`, 6.3.0, example v1.6.0), and the Wire Tests in [`tests/`](tests/README.md) prove it against a
 Python operator workstation. The items below are what it does not do, or what
 the stack does differently from what one might expect. Re-check them whenever
 the stack version changes.
