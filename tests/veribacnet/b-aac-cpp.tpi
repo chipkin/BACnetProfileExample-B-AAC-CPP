@@ -200,7 +200,7 @@ application-software-version: "1.5.1"
 daylight-savings-status: ?
 description: "Chipkin CAS BACnet Stack example - B-AAC (Advanced Application Controller) profile. Demonstrates DS-RP/RPM/WP/WPM-B, intrinsic alarming (AE-N-I-B / AE-ACK-B / AE-INFO-B), DM-DCC-B, DM-RD-B, and time synchronisation."
 device-address-binding: ?
-firmware-revision: "6.1.2.0"
+firmware-revision: "6.3.0.0"
 local-date: ?
 local-time: ?
 max-apdu-length-accepted: 1476

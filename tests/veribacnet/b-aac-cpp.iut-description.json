@@ -105,7 +105,7 @@
     "capturedAt": "2026-10-21T23:55:52.492Z",
     "readDeviceProperties": {
       "applicationSoftwareVersion": "1.5.1",
-      "firmwareRevision": "6.1.2.0",
+      "firmwareRevision": "6.3.0.0",
       "modelName": "CAS BACnet Stack Example - B-AAC",
       "objectName": "Chipkin Example B-AAC",
       "protocolRevision": 30,
@@ -125,7 +125,7 @@
   "identity": {
     "applicationSoftwareVersion": "1.5.1",
     "deviceInstance": 389004,
-    "firmwareRevision": "6.1.2.0",
+    "firmwareRevision": "6.3.0.0",
     "modelName": "CAS BACnet Stack Example - B-AAC",
     "objectName": "Chipkin Example B-AAC",
     "protocolRevision": 30,
