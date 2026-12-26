@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-10T01:14:02.070Z",
+  "capturedAt": "2026-12-25T21:20:57.970Z",
   "derivedBibbs": [
     "AE-ACK-B",
     "AE-INFO-B",
@@ -25,7 +25,7 @@
   },
   "identity": {
     "applicationSoftwareVersion": "1.6.0",
-    "firmwareRevision": "6.3.0.0",
+    "firmwareRevision": "6.4.0.0",
     "modelName": "CAS BACnet Stack Example - B-AAC",
     "objectName": "Chipkin Example B-AAC",
     "protocolRevision": 30,
@@ -188,7 +188,7 @@
           "status": "ok",
           "value": {
             "tag": "real",
-            "value": 20
+            "value": 5
           }
         },
         "priorityArray": {
@@ -219,7 +219,7 @@
               },
               {
                 "tag": "real",
-                "value": 20
+                "value": 5
               },
               {
                 "tag": "null"
@@ -865,7 +865,7 @@
           "status": "ok",
           "value": {
             "tag": "boolean",
-            "value": false
+            "value": true
           }
         }
       },
@@ -933,7 +933,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.3.0.0"
+            "value": "6.4.0.0"
           }
         },
         "localDate": {
@@ -941,9 +941,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 9,
+              "day": 25,
               "month": 12,
-              "weekday": 3,
+              "weekday": 5,
               "year": 2026
             }
           }
@@ -953,10 +953,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 18,
+              "hour": 14,
               "hundredths": 0,
-              "minute": 14,
-              "second": 5
+              "minute": 21,
+              "second": 1
             }
           }
         },
@@ -1783,22 +1783,27 @@
             "tag": "constructed",
             "value": [
               {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 1,
-                  "type": "analogOutput"
-                }
-              },
-              {
-                "tag": "unsignedInt",
-                "value": 85
-              },
-              {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 389004,
-                  "type": "device"
-                }
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 1,
+                      "type": "analogOutput"
+                    }
+                  },
+                  {
+                    "tag": "unsignedInt",
+                    "value": 85
+                  },
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 389004,
+                      "type": "device"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -1839,7 +1844,7 @@
           "status": "ok",
           "value": {
             "tag": "real",
-            "value": 20
+            "value": 5
           }
         },
         "priorityForWriting": {
